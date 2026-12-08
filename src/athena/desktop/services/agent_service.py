@@ -68,6 +68,10 @@ class AgentService:
         self._paper_indexes: dict[str, PaperIndex] = {}
 
     @property
+    def config(self) -> AthenaConfig:
+        return self._config
+
+    @property
     def event_bus(self) -> EventBus:
         return self._event_bus
 

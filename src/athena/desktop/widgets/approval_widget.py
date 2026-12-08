@@ -22,21 +22,20 @@ class ApprovalWidget(QFrame):
         super().__init__(parent)
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setObjectName("ApprovalWidget")
-        self.setStyleSheet(
-            "#ApprovalWidget { border: 1px solid #d97706; border-radius: 6px; "
-            "background-color: #fffbeb; padding: 8px; }"
-        )
 
         self._mode: str = "coding_execution_approval"
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+
         self._title = QLabel("Approval Required")
-        self._title.setStyleSheet("font-weight: bold; color: #92400e;")
+        self._title.setProperty("role", "sectionHeader")
         layout.addWidget(self._title)
 
         self._details = QPlainTextEdit()
         self._details.setReadOnly(True)
-        self._details.setMaximumHeight(140)
+        self._details.setMaximumHeight(130)
         layout.addWidget(self._details)
 
         self._input = QLineEdit()
@@ -44,10 +43,15 @@ class ApprovalWidget(QFrame):
         layout.addWidget(self._input)
 
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
         self._approve_btn = QPushButton("Approve & Run")
-        self._approve_btn.setStyleSheet("background-color: #16a34a; color: white; font-weight: bold;")
+        self._approve_btn.setStyleSheet(
+            "background-color: #147236; color: #FFFFFF; border-color: #147236; font-weight: 600;"
+        )
         self._reject_btn = QPushButton("Reject")
-        self._reject_btn.setStyleSheet("background-color: #dc2626; color: white;")
+        self._reject_btn.setStyleSheet(
+            "background-color: #BA1A1A; color: #FFFFFF; border-color: #BA1A1A; font-weight: 600;"
+        )
         btn_row.addWidget(self._approve_btn)
         btn_row.addWidget(self._reject_btn)
         layout.addLayout(btn_row)

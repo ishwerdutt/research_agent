@@ -25,16 +25,22 @@ class PdfReaderPanel(QWidget):
         self._page_count: int = 0
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
 
         nav_row = QHBoxLayout()
-        self._title = QLabel("PDF Reader")
-        self._title.setStyleSheet("font-weight: bold; font-size: 13px;")
+        nav_row.setSpacing(6)
+        self._title = QLabel("Paper Reader")
+        self._title.setProperty("role", "sectionHeader")
         self._prev_btn = QPushButton("Prev")
+        self._prev_btn.setProperty("variant", "ghost")
         self._next_btn = QPushButton("Next")
+        self._next_btn.setProperty("variant", "ghost")
         self._page_spin = QSpinBox()
         self._page_spin.setMinimum(1)
         self._page_spin.setMaximum(1)
         self._page_total_lbl = QLabel("/ 0")
+        self._page_total_lbl.setProperty("role", "mono")
         nav_row.addWidget(self._title, 1)
         nav_row.addWidget(self._prev_btn)
         nav_row.addWidget(self._page_spin)
@@ -43,13 +49,14 @@ class PdfReaderPanel(QWidget):
         layout.addLayout(nav_row)
 
         self._citation_banner = QLabel("")
-        self._citation_banner.setStyleSheet("color: #1d4ed8; font-size: 11px;")
+        self._citation_banner.setProperty("role", "badge")
         self._citation_banner.hide()
         layout.addWidget(self._citation_banner)
 
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
-        self._image_label = QLabel("No PDF loaded.")
+        self._image_label = QLabel("No PDF loaded. Import a paper to start reading.")
+        self._image_label.setProperty("role", "muted")
         self._image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._scroll.setWidget(self._image_label)
         layout.addWidget(self._scroll, 1)
@@ -66,6 +73,10 @@ class PdfReaderPanel(QWidget):
     def page_count(self) -> int:
         return self._page_count
 
+    @property
+    def pdf_name(self) -> str:
+        return self._pdf_path.name if self._pdf_path else ""
+
     def load_pdf(self, pdf_path: str | Path) -> None:
         path = Path(pdf_path)
         if self._doc is not None:
@@ -79,7 +90,7 @@ class PdfReaderPanel(QWidget):
 
         self._doc = pymupdf.open(str(path))
         self._page_count = len(self._doc)
-        self._title.setText(f"PDF: {path.name}")
+        self._title.setText(f"Paper: {path.name}")
         self._page_spin.blockSignals(True)
         self._page_spin.setMaximum(max(1, self._page_count))
         self._page_spin.setValue(1)
@@ -95,7 +106,7 @@ class PdfReaderPanel(QWidget):
         clamped = max(1, min(page_number, self._page_count))
         self._render_page(clamped)
         if note:
-            self._citation_banner.setText(f"Jumped to page {clamped}: {note}")
+            self._citation_banner.setText(f"Cited p. {clamped}: {note}")
             self._citation_banner.show()
 
     def _render_page(self, page_number: int) -> None:

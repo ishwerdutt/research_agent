@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
@@ -23,18 +21,23 @@ class CodeEditorPanel(QWidget):
         self._current_rel_path: str = ""
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
 
         top_row = QHBoxLayout()
+        top_row.setSpacing(8)
         self._file_label = QLabel("Code Editor (no file open)")
-        self._file_label.setStyleSheet("font-weight: bold; font-size: 13px;")
+        self._file_label.setProperty("role", "sectionHeader")
         self._save_btn = QPushButton("Save")
+        self._save_btn.setProperty("variant", "primary")
         self._save_btn.setEnabled(False)
         top_row.addWidget(self._file_label, 1)
         top_row.addWidget(self._save_btn)
         layout.addLayout(top_row)
 
-        mono = QFont("Monospace")
-        mono.setStyleHint(QFont.StyleHint.TypeWriter)
+        mono = QFont("Geist Mono")
+        mono.setStyleHint(QFont.StyleHint.Monospace)
+        mono.setPointSize(10)
 
         self._tabs = QTabWidget()
         self._editor = QPlainTextEdit()
