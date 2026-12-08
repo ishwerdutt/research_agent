@@ -302,7 +302,11 @@ def build_coding_subgraph(
                             arguments=_build_tool_args(
                                 active_registry,
                                 write_tool,
-                                {"path": patch["path"], "content": patch["content"]},
+                                {
+                                    "path": patch["path"],
+                                    "content": patch["content"],
+                                    "overwrite": True,
+                                },
                             ),
                         ),
                         context=ctx,
