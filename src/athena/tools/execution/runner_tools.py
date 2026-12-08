@@ -1,5 +1,4 @@
 from pathlib import Path
-import re
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -7,12 +6,7 @@ from pydantic import BaseModel, Field
 from athena.sandbox.runner import SandboxRunner
 from athena.tools.base import Permission, ToolDefinition
 from athena.tools.registry import ToolRegistry
-
-_COUNT_PATTERNS = {
-    "passed": re.compile(r"(\d+)\s+passed"),
-    "failed": re.compile(r"(\d+)\s+failed"),
-    "errors": re.compile(r"(\d+)\s+error"),
-}
+from athena.verification.pytest_runner import PytestVerifier
 
 
 class RunPythonScriptInput(BaseModel):
@@ -63,20 +57,10 @@ class PytestToolOutput(BaseModel):
     timed_out: bool
     duration_seconds: float
     artifacts: list[dict[str, Any]] = Field(default_factory=list)
+    verified_claims: list[str] = Field(default_factory=list)
+    unverified_claims: list[str] = Field(default_factory=list)
     output: str = ""
     error: str | None = None
-
-
-def _parse_pytest_counts(stdout: str) -> tuple[int, int, int]:
-    passed_match = _COUNT_PATTERNS["passed"].search(stdout)
-    failed_match = _COUNT_PATTERNS["failed"].search(stdout)
-    error_match = _COUNT_PATTERNS["errors"].search(stdout)
-    passed_count = int(passed_match.group(1)) if passed_match else 0
-    failed_count = (int(failed_match.group(1)) if failed_match else 0) + (
-        int(error_match.group(1)) if error_match else 0
-    )
-    total = passed_count + failed_count
-    return total, passed_count, failed_count
 
 
 def create_execution_tools(
@@ -87,6 +71,7 @@ def create_execution_tools(
     """Build approval-gated bwrap sandbox execution tools for a project workspace."""
     resolved_root = workspace_root.resolve()
     active_runner = runner or SandboxRunner()
+    verifier = PytestVerifier(active_runner)
 
     def run_python_script(args: RunPythonScriptInput) -> RunExecutionOutput:
         result = active_runner.run_python_script(
@@ -111,7 +96,7 @@ def create_execution_tools(
         )
 
     def run_pytest(args: RunPytestInput) -> PytestToolOutput:
-        result = active_runner.run_pytest(
+        result, report = verifier.verify(
             resolved_root,
             paths=args.paths,
             extra_args=args.extra_args,
@@ -119,20 +104,20 @@ def create_execution_tools(
             memory_limit_mb=args.memory_limit_mb,
         )
         combined = f"{result.stdout}\n{result.stderr}".strip()
-        total, passed_count, failed_count = _parse_pytest_counts(result.stdout)
-        passed = result.exit_code == 0 and not result.timed_out
         return PytestToolOutput(
             execution_id=result.execution_id,
-            passed=passed,
-            total=total,
-            passed_count=passed_count,
-            failed_count=failed_count,
+            passed=report.success,
+            total=report.total,
+            passed_count=report.passed,
+            failed_count=report.failed,
             exit_code=result.exit_code,
             stdout=result.stdout,
             stderr=result.stderr,
             timed_out=result.timed_out,
             duration_seconds=result.duration_seconds,
-            artifacts=[a.model_dump(mode="json") for a in result.artifacts],
+            artifacts=[a.model_dump(mode="json") for a in report.artifacts],
+            verified_claims=report.verified_claims,
+            unverified_claims=report.unverified_claims,
             output=combined,
             error=result.error,
         )
