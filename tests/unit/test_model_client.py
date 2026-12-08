@@ -7,8 +7,16 @@ from athena.config import AthenaConfig
 from athena.core.harness.errors import ModelError
 from athena.core.harness.model_client import (
     ModelClient,
+    OpenAIChatClient,
     OpenAIModelClient,
+    OpenAIResponsesClient,
     _to_openai_messages,
+    create_model_client,
+)
+from athena.core.harness.model_config import APIType, ModelConfig
+from athena.core.harness.providers.openai_responses import (
+    _to_responses_input,
+    _to_responses_tools,
 )
 from athena.core.messages import HarnessMessage, ToolCallRequest
 
@@ -44,12 +52,39 @@ class _FakeBetaParse:
         return self._result
 
 
+class _FakeResponses:
+    def __init__(
+        self,
+        create_result: object = None,
+        parse_result: object = None,
+        error: Exception | None = None,
+    ) -> None:
+        self._create_result = create_result
+        self._parse_result = parse_result
+        self._error = error
+        self.last_create_kwargs: dict | None = None
+        self.last_parse_kwargs: dict | None = None
+
+    def create(self, **kwargs):
+        self.last_create_kwargs = kwargs
+        if self._error:
+            raise self._error
+        return self._create_result
+
+    def parse(self, **kwargs):
+        self.last_parse_kwargs = kwargs
+        if self._error:
+            raise self._error
+        return self._parse_result
+
+
 class _FakeOpenAISDK:
-    def __init__(self, create_impl=None, parse_impl=None) -> None:
+    def __init__(self, create_impl=None, parse_impl=None, responses_impl=None) -> None:
         self.chat = SimpleNamespace(completions=create_impl or _FakeCompletions())
         self.beta = SimpleNamespace(
             chat=SimpleNamespace(completions=parse_impl or _FakeBetaParse())
         )
+        self.responses = responses_impl or _FakeResponses()
 
 
 def test_openai_model_client_satisfies_protocol() -> None:
@@ -253,10 +288,208 @@ def test_gpt6_luna_with_tools_rejects_non_none_reasoning_effort() -> None:
 
 def test_unsupported_api_mode_raises_model_error() -> None:
     sdk = _FakeOpenAISDK()
+    with pytest.raises(ModelError, match="Unsupported OPENAI_API_MODE"):
+        OpenAIModelClient(
+            config=AthenaConfig(model_name="gpt-6-luna", api_mode="unknown_mode"),
+            client=sdk,
+        )
+
+
+def test_create_model_client_selects_adapter_by_api_type() -> None:
+    sdk = _FakeOpenAISDK()
+    chat_client = create_model_client(
+        config=AthenaConfig(model_name="gpt-6-luna", api_mode="chat_completions"),
+        client=sdk,
+    )
+    responses_client = create_model_client(
+        config=AthenaConfig(
+            model_name="gpt-6-luna",
+            api_mode="responses",
+            reasoning_effort="low",
+        ),
+        client=sdk,
+    )
+    assert isinstance(chat_client, OpenAIChatClient)
+    assert isinstance(chat_client, ModelClient)
+    assert isinstance(responses_client, OpenAIResponsesClient)
+    assert isinstance(responses_client, ModelClient)
+
+
+def test_to_responses_input_and_tools_translate_harness_formats() -> None:
+    messages = [
+        HarnessMessage(role="system", content="Be concise."),
+        HarnessMessage(role="user", content="Read file"),
+        HarnessMessage(
+            role="assistant",
+            content="Calling read_file.",
+            tool_calls=[
+                ToolCallRequest(call_id="call_1", name="read_file", arguments={"path": "a.py"})
+            ],
+        ),
+        HarnessMessage(role="tool", content="print(1)", tool_call_id="call_1"),
+    ]
+    instructions, items = _to_responses_input(messages)
+    assert instructions == "Be concise."
+    assert items[0] == {"type": "message", "role": "user", "content": "Read file"}
+    assert items[1] == {"type": "message", "role": "assistant", "content": "Calling read_file."}
+    assert items[2]["type"] == "function_call"
+    assert items[2]["call_id"] == "call_1"
+    assert items[3] == {"type": "function_call_output", "call_id": "call_1", "output": "print(1)"}
+
+    converted_tools = _to_responses_tools(
+        [
+            {
+                "type": "function",
+                "function": {
+                    "name": "read_file",
+                    "description": "Read a workspace file.",
+                    "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+                },
+            }
+        ]
+    )
+    assert converted_tools == [
+        {
+            "type": "function",
+            "name": "read_file",
+            "description": "Read a workspace file.",
+            "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+        }
+    ]
+
+
+def test_responses_client_generate_parses_function_calls_reasoning_and_usage() -> None:
+    fake_resp = SimpleNamespace(
+        id="resp_1",
+        model="gpt-6-luna",
+        status="completed",
+        error=None,
+        output_text="",
+        output=[
+            SimpleNamespace(
+                type="message",
+                content=[SimpleNamespace(type="output_text", text="Checking file.")],
+            ),
+            SimpleNamespace(
+                type="function_call",
+                id="fc_1",
+                call_id="call_r1",
+                name="read_file",
+                arguments='{"path": "source/dag.py"}',
+            ),
+        ],
+        usage=SimpleNamespace(input_tokens=20, output_tokens=10, total_tokens=30),
+    )
+    responses_impl = _FakeResponses(create_result=fake_resp)
+    sdk = _FakeOpenAISDK(responses_impl=responses_impl)
     client = OpenAIModelClient(
-        config=AthenaConfig(model_name="gpt-6-luna", api_mode="responses"),
+        config=AthenaConfig(
+            model_name="gpt-6-luna",
+            api_mode="responses",
+            reasoning_effort="low",
+        ),
         client=sdk,
     )
 
-    with pytest.raises(ModelError, match="api_mode='responses'"):
+    resp = client.generate(
+        [
+            HarnessMessage(role="system", content="System prompt"),
+            HarnessMessage(role="user", content="Inspect dag.py"),
+        ],
+        tools=[
+            {
+                "type": "function",
+                "function": {
+                    "name": "read_file",
+                    "description": "Read file",
+                    "parameters": {"type": "object", "properties": {}},
+                },
+            }
+        ],
+    )
+
+    assert responses_impl.last_create_kwargs is not None
+    assert responses_impl.last_create_kwargs["reasoning"] == {"effort": "low"}
+    assert responses_impl.last_create_kwargs["instructions"] == "System prompt"
+    assert responses_impl.last_create_kwargs["tools"][0]["name"] == "read_file"
+    assert resp.content == "Checking file."
+    assert resp.finish_reason == "tool_calls"
+    assert resp.tool_calls[0].call_id == "call_r1"
+    assert resp.tool_calls[0].arguments == {"path": "source/dag.py"}
+    assert resp.usage.total_tokens == 30
+
+
+def test_responses_client_generate_structured_parses_and_handles_refusal() -> None:
+    parsed = SampleSchema(topic="DAG Shortest Paths", score=10)
+    ok_resp = SimpleNamespace(
+        error=None,
+        output=[],
+        output_parsed=parsed,
+    )
+    responses_impl = _FakeResponses(parse_result=ok_resp)
+    sdk = _FakeOpenAISDK(responses_impl=responses_impl)
+    client = OpenAIResponsesClient(
+        model_config=ModelConfig(
+            model="gpt-6.2-sol",
+            api_type=APIType.RESPONSES,
+            reasoning_effort="medium",
+            temperature=0.2,
+        ),
+        client=sdk,
+    )
+
+    out = client.generate_structured(
+        [HarnessMessage(role="user", content="Summarize topic")],
+        SampleSchema,
+    )
+    assert out == parsed
+    assert responses_impl.last_parse_kwargs is not None
+    assert responses_impl.last_parse_kwargs["text_format"] is SampleSchema
+    assert responses_impl.last_parse_kwargs["reasoning"] == {"effort": "medium"}
+    # Temperature is automatically omitted when reasoning effort is active on reasoning models.
+    assert "temperature" not in responses_impl.last_parse_kwargs
+
+    refusal_resp = SimpleNamespace(
+        error=None,
+        output_parsed=None,
+        output=[
+            SimpleNamespace(
+                type="message",
+                content=[SimpleNamespace(type="refusal", refusal="Policy refusal")],
+            )
+        ],
+    )
+    refusal_sdk = _FakeOpenAISDK(responses_impl=_FakeResponses(parse_result=refusal_resp))
+    refusal_client = OpenAIResponsesClient(
+        model_config=ModelConfig(model="gpt-6-luna", api_type=APIType.RESPONSES),
+        client=refusal_sdk,
+    )
+    with pytest.raises(ModelError, match="Policy refusal"):
+        refusal_client.generate_structured(
+            [HarnessMessage(role="user", content="x")],
+            SampleSchema,
+        )
+
+
+def test_responses_client_rejects_invalid_tool_json() -> None:
+    bad_resp = SimpleNamespace(
+        error=None,
+        output_text="",
+        output=[
+            SimpleNamespace(
+                type="function_call",
+                id="fc_bad",
+                call_id="call_bad",
+                name="read_file",
+                arguments="{broken",
+            )
+        ],
+        usage=None,
+    )
+    sdk = _FakeOpenAISDK(responses_impl=_FakeResponses(create_result=bad_resp))
+    client = OpenAIResponsesClient(
+        model_config=ModelConfig(model="gpt-6-luna", api_type=APIType.RESPONSES),
+        client=sdk,
+    )
+    with pytest.raises(ModelError, match="invalid JSON arguments"):
         client.generate([HarnessMessage(role="user", content="Hi")])

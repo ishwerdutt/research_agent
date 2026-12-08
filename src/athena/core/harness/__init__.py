@@ -23,12 +23,20 @@ from athena.core.harness.errors import (
     PolicyDeniedError,
     ToolError,
 )
-from athena.core.harness.model_client import ModelClient, OpenAIModelClient
+from athena.core.harness.model_client import (
+    ModelClient,
+    OpenAIChatClient,
+    OpenAIModelClient,
+    OpenAIResponsesClient,
+    create_model_client,
+)
+from athena.core.harness.model_config import APIType, ModelConfig
 from athena.core.harness.policy import PolicyContext, PolicyDecision, PolicyEngine
 from athena.core.harness.runtime import HarnessResult, HarnessRuntime, HarnessRunStatus
 from athena.core.harness.trace import ToolTraceRecord, TraceCollector
 
 __all__ = [
+    "APIType",
     "ApprovalRequest",
     "ApprovalRequiredError",
     "ApprovalResolution",
@@ -45,8 +53,11 @@ __all__ = [
     "HarnessRunStatus",
     "HarnessRuntime",
     "ModelClient",
+    "ModelConfig",
     "ModelError",
+    "OpenAIChatClient",
     "OpenAIModelClient",
+    "OpenAIResponsesClient",
     "PolicyContext",
     "PolicyDecision",
     "PolicyDeniedError",
@@ -56,6 +67,7 @@ __all__ = [
     "ToolError",
     "ToolTraceRecord",
     "TraceCollector",
+    "create_model_client",
     "estimate_message_tokens",
     "estimate_text_tokens",
 ]
