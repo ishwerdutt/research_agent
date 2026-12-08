@@ -10,7 +10,11 @@ from athena.core.events import EventBus
 from athena.core.harness.budget import BudgetTracker, ExecutionBudget
 from athena.core.harness.dispatcher import ToolDispatcher
 from athena.core.harness.errors import ModelError
-from athena.core.harness.model_client import ModelClient, OpenAIModelClient
+from athena.core.harness.model_client import (
+    ModelClient,
+    create_workload_client,
+)
+from athena.core.harness.model_config import WorkloadType
 from athena.core.harness.policy import PolicyContext
 from athena.core.harness.runtime import HarnessRuntime
 from athena.core.messages import HarnessMessage
@@ -31,6 +35,7 @@ from athena.tools.registry import ToolRegistry
 def build_supervisor_graph(
     *,
     model_client: ModelClient | None = None,
+    workload_clients: dict[WorkloadType, ModelClient] | None = None,
     dispatcher: ToolDispatcher | None = None,
     registry: ToolRegistry | None = None,
     config: AthenaConfig | None = None,
@@ -40,7 +45,18 @@ def build_supervisor_graph(
 ):
     """Build the v2.0 LangGraph supervisor routing between learning, coding, and general."""
     cfg = config or AthenaConfig()
-    client = model_client or OpenAIModelClient(cfg)
+
+    def _client_for(workload: WorkloadType) -> ModelClient:
+        if workload_clients and workload in workload_clients:
+            return workload_clients[workload]
+        if model_client is not None:
+            return model_client
+        return create_workload_client(workload, cfg)
+
+    routing_client = _client_for(WorkloadType.ROUTING)
+    learning_client = _client_for(WorkloadType.LEARNING)
+    coding_client = _client_for(WorkloadType.CODING)
+    general_client = _client_for(WorkloadType.GENERAL)
     active_registry = registry or ToolRegistry()
     active_dispatcher = dispatcher or ToolDispatcher(registry=active_registry)
     bus = event_bus or EventBus()
@@ -53,13 +69,13 @@ def build_supervisor_graph(
         saver = MemorySaver()
 
     learning_subgraph = build_learning_subgraph(
-        client,
+        learning_client,
         config=cfg,
         event_bus=bus,
         checkpointer=None,
     )
     coding_subgraph = build_coding_subgraph(
-        client,
+        coding_client,
         dispatcher=active_dispatcher,
         registry=active_registry,
         config=cfg,
@@ -85,7 +101,7 @@ def build_supervisor_graph(
             }
 
         try:
-            classification = classify_supervisor_route(user_text, client)
+            classification = classify_supervisor_route(user_text, routing_client)
         except ModelError as exc:
             return {
                 "route": "general",
@@ -122,7 +138,7 @@ def build_supervisor_graph(
             tool_calls=budget_state["tool_calls"],
         )
         runtime = HarnessRuntime(
-            model_client=client,
+            model_client=general_client,
             dispatcher=active_dispatcher,
             registry=active_registry,
             event_bus=bus,

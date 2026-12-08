@@ -61,6 +61,7 @@ class AgentService:
         event_bus: EventBus | None = None,
     ) -> None:
         self._config = config or AthenaConfig()
+        self._custom_model_client = model_client
         self._model_client = model_client or OpenAIModelClient(self._config)
         self._event_bus = event_bus or EventBus()
         self._workspace_manager = ProjectWorkspaceManager(base_dir=workspace_base_dir)
@@ -205,7 +206,7 @@ class AgentService:
         dispatcher = ToolDispatcher(registry=registry)
         db_path = project.outputs_dir / "checkpoints.sqlite"
         return build_supervisor_graph(
-            model_client=self._model_client,
+            model_client=self._custom_model_client,
             dispatcher=dispatcher,
             registry=registry,
             config=self._config,
