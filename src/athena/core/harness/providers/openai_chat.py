@@ -7,7 +7,11 @@ from pydantic import BaseModel, ValidationError
 from athena.config import AthenaConfig
 from athena.core.harness.errors import ModelError
 from athena.core.harness.model_config import APIType, ModelConfig
-from athena.core.harness.providers._common import parse_tool_arguments, resolve_provider_config
+from athena.core.harness.providers._common import (
+    call_with_retries,
+    parse_tool_arguments,
+    resolve_provider_config,
+)
 from athena.core.messages import (
     HarnessMessage,
     ModelResponse,
@@ -116,10 +120,12 @@ class OpenAIChatClient:
         if tools:
             request_kwargs["tools"] = tools
 
-        try:
-            completion = self._client.chat.completions.create(**request_kwargs)
-        except Exception as exc:
-            raise ModelError(f"OpenAI generate() failed: {exc}") from exc
+        completion = call_with_retries(
+            lambda: self._client.chat.completions.create(**request_kwargs),
+            max_retries=self._model_config.max_retries,
+            backoff_seconds=self._model_config.retry_backoff_seconds,
+            operation_name="OpenAI generate()",
+        )
 
         if not completion.choices:
             raise ModelError("OpenAI returned no completion choices.")
@@ -165,10 +171,12 @@ class OpenAIChatClient:
             **kwargs,
         )
 
-        try:
-            completion = self._client.beta.chat.completions.parse(**request_kwargs)
-        except Exception as exc:
-            raise ModelError(f"OpenAI generate_structured() failed: {exc}") from exc
+        completion = call_with_retries(
+            lambda: self._client.beta.chat.completions.parse(**request_kwargs),
+            max_retries=self._model_config.max_retries,
+            backoff_seconds=self._model_config.retry_backoff_seconds,
+            operation_name="OpenAI generate_structured()",
+        )
 
         if not completion.choices:
             raise ModelError("OpenAI returned no structured completion choices.")

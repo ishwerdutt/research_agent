@@ -7,7 +7,11 @@ from pydantic import BaseModel, ValidationError
 from athena.config import AthenaConfig
 from athena.core.harness.errors import ModelError
 from athena.core.harness.model_config import APIType, ModelConfig
-from athena.core.harness.providers._common import parse_tool_arguments, resolve_provider_config
+from athena.core.harness.providers._common import (
+    call_with_retries,
+    parse_tool_arguments,
+    resolve_provider_config,
+)
 from athena.core.messages import (
     HarnessMessage,
     ModelResponse,
@@ -194,10 +198,12 @@ class OpenAIResponsesClient:
         if tools:
             request_kwargs["tools"] = _to_responses_tools(tools)
 
-        try:
-            response = self._client.responses.create(**request_kwargs)
-        except Exception as exc:
-            raise ModelError(f"OpenAI responses.create() failed: {exc}") from exc
+        response = call_with_retries(
+            lambda: self._client.responses.create(**request_kwargs),
+            max_retries=self._model_config.max_retries,
+            backoff_seconds=self._model_config.retry_backoff_seconds,
+            operation_name="OpenAI responses.create()",
+        )
 
         resp_error = getattr(response, "error", None)
         if resp_error is not None:
@@ -248,10 +254,12 @@ class OpenAIResponsesClient:
             **kwargs,
         )
 
-        try:
-            response = self._client.responses.parse(**request_kwargs)
-        except Exception as exc:
-            raise ModelError(f"OpenAI responses.parse() failed: {exc}") from exc
+        response = call_with_retries(
+            lambda: self._client.responses.parse(**request_kwargs),
+            max_retries=self._model_config.max_retries,
+            backoff_seconds=self._model_config.retry_backoff_seconds,
+            operation_name="OpenAI responses.parse()",
+        )
 
         resp_error = getattr(response, "error", None)
         if resp_error is not None:

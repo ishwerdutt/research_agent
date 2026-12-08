@@ -1,9 +1,61 @@
+from collections.abc import Callable
 import json
-from typing import Any
+import time
+from typing import Any, TypeVar
+
+import openai
 
 from athena.config import AthenaConfig
 from athena.core.harness.errors import ModelError
 from athena.core.harness.model_config import APIType, ModelConfig
+
+_T = TypeVar("_T")
+_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+_RETRYABLE_EXCEPTIONS = (
+    TimeoutError,
+    ConnectionError,
+    openai.APITimeoutError,
+    openai.APIConnectionError,
+    openai.RateLimitError,
+    openai.InternalServerError,
+)
+
+
+def is_retryable_error(exc: Exception) -> bool:
+    """Return True for transient network, timeout, rate-limit, or 5xx API errors."""
+    if isinstance(exc, ModelError):
+        return False
+    if isinstance(exc, _RETRYABLE_EXCEPTIONS):
+        return True
+    status_code = getattr(exc, "status_code", None)
+    if isinstance(status_code, int) and status_code in _RETRYABLE_STATUS_CODES:
+        return True
+    return False
+
+
+def call_with_retries(
+    fn: Callable[[], _T],
+    *,
+    max_retries: int,
+    backoff_seconds: float,
+    operation_name: str,
+    sleep_fn: Callable[[float], None] | None = None,
+) -> _T:
+    """Invoke a model SDK call with bounded exponential backoff on transient failures."""
+    sleeper = sleep_fn or time.sleep
+    attempt = 0
+    while True:
+        try:
+            return fn()
+        except ModelError:
+            raise
+        except Exception as exc:
+            if attempt >= max_retries or not is_retryable_error(exc):
+                raise ModelError(f"{operation_name} failed: {exc}") from exc
+            delay = backoff_seconds * (2**attempt)
+            if delay > 0:
+                sleeper(delay)
+            attempt += 1
 
 
 def resolve_provider_config(

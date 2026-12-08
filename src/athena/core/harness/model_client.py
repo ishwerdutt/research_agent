@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from athena.config import AthenaConfig
 from athena.core.harness.errors import ModelError
-from athena.core.harness.model_config import APIType, ModelConfig
+from athena.core.harness.model_config import APIType, ModelConfig, WorkloadType
 from athena.core.harness.providers.openai_chat import OpenAIChatClient, _to_openai_messages
 from athena.core.harness.providers.openai_responses import OpenAIResponsesClient
 from athena.core.messages import HarnessMessage, ModelResponse
@@ -54,6 +54,20 @@ def create_model_client(
     raise ModelError(f"Unsupported API type '{resolved.api_type}'.")
 
 
+def create_workload_client(
+    workload: WorkloadType,
+    config: AthenaConfig | None = None,
+    *,
+    base_model_config: ModelConfig | None = None,
+    overrides: dict[WorkloadType, ModelConfig] | None = None,
+    client: OpenAI | None = None,
+) -> ModelClient:
+    """Create a ModelClient tailored to a specific Athena workload."""
+    base = base_model_config or ModelConfig.from_athena_config(config or AthenaConfig())
+    workload_cfg = base.for_workload(workload, overrides=overrides)
+    return create_model_client(model_config=workload_cfg, client=client)
+
+
 class OpenAIModelClient:
     """Facade selecting OpenAIChatClient or OpenAIResponsesClient from configuration."""
 
@@ -99,4 +113,5 @@ __all__ = [
     "OpenAIResponsesClient",
     "_to_openai_messages",
     "create_model_client",
+    "create_workload_client",
 ]

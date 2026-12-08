@@ -29,8 +29,9 @@ from athena.core.harness.model_client import (
     OpenAIModelClient,
     OpenAIResponsesClient,
     create_model_client,
+    create_workload_client,
 )
-from athena.core.harness.model_config import APIType, ModelConfig
+from athena.core.harness.model_config import APIType, ModelConfig, WorkloadType
 from athena.core.harness.policy import PolicyContext, PolicyDecision, PolicyEngine
 from athena.core.harness.runtime import HarnessResult, HarnessRuntime, HarnessRunStatus
 from athena.core.harness.trace import ToolTraceRecord, TraceCollector
@@ -67,7 +68,9 @@ __all__ = [
     "ToolError",
     "ToolTraceRecord",
     "TraceCollector",
+    "WorkloadType",
     "create_model_client",
+    "create_workload_client",
     "estimate_message_tokens",
     "estimate_text_tokens",
 ]

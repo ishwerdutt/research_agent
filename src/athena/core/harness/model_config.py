@@ -1,7 +1,8 @@
 from enum import Enum
+import os
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from athena.core.harness.errors import ModelError
 
@@ -10,6 +11,7 @@ if TYPE_CHECKING:
 
 _REASONING_MODEL_PREFIXES = ("gpt-6", "gpt-5", "o1", "o3", "o4")
 _CHAT_TOOLS_REQUIRE_NONE_PREFIXES = ("gpt-6", "gpt-5")
+VALID_REASONING_EFFORTS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh"})
 
 
 class APIType(str, Enum):
@@ -19,16 +21,60 @@ class APIType(str, Enum):
     RESPONSES = "responses"
 
 
+class WorkloadType(str, Enum):
+    """Logical Athena workloads that can select distinct model/API profiles."""
+
+    ROUTING = "routing"
+    LEARNING = "learning"
+    CODING = "coding"
+    GENERAL = "general"
+    COMPLEX_REASONING = "complex_reasoning"
+
+
+_WORKLOAD_MODEL_ENV: dict[WorkloadType, str] = {
+    WorkloadType.ROUTING: "ATHENA_ROUTING_MODEL",
+    WorkloadType.LEARNING: "ATHENA_LEARNING_MODEL",
+    WorkloadType.CODING: "ATHENA_CODING_MODEL",
+    WorkloadType.GENERAL: "ATHENA_GENERAL_MODEL",
+    WorkloadType.COMPLEX_REASONING: "ATHENA_COMPLEX_MODEL",
+}
+
+
 class ModelConfig(BaseModel):
-    """Centralized provider, model, API endpoint, and reasoning configuration."""
+    """Centralized provider, model, API endpoint, retry, and reasoning configuration."""
 
     provider: str = "openai"
     model: str = "gpt-6-luna"
     api_type: APIType = APIType.CHAT_COMPLETIONS
     reasoning_effort: str | None = None
-    temperature: float | None = None
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     max_output_tokens: int | None = Field(default=2000, gt=0)
     request_timeout_seconds: float = Field(default=60.0, gt=0)
+    max_retries: int = Field(default=2, ge=0)
+    retry_backoff_seconds: float = Field(default=0.5, ge=0.0)
+
+    @field_validator("model")
+    @classmethod
+    def _validate_model_not_empty(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("ModelConfig.model must be a non-empty string.")
+        return cleaned
+
+    @field_validator("reasoning_effort")
+    @classmethod
+    def _validate_reasoning_effort(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().lower()
+        if not cleaned:
+            return None
+        if cleaned not in VALID_REASONING_EFFORTS:
+            valid = ", ".join(sorted(VALID_REASONING_EFFORTS))
+            raise ValueError(
+                f"Unsupported reasoning_effort '{value}'. Expected one of: {valid}."
+            )
+        return cleaned
 
     @classmethod
     def from_athena_config(cls, config: "AthenaConfig") -> "ModelConfig":
@@ -42,15 +88,38 @@ class ModelConfig(BaseModel):
                 f"Unsupported OPENAI_API_MODE '{config.api_mode}'. Expected one of: {valid}."
             ) from exc
 
-        return cls(
-            provider="openai",
-            model=config.model_name,
-            api_type=api_type,
-            reasoning_effort=config.reasoning_effort,
-            temperature=None,
-            max_output_tokens=config.max_tokens,
-            request_timeout_seconds=config.request_timeout_seconds,
-        )
+        try:
+            return cls(
+                provider="openai",
+                model=config.model_name,
+                api_type=api_type,
+                reasoning_effort=config.reasoning_effort,
+                temperature=None,
+                max_output_tokens=config.max_tokens,
+                request_timeout_seconds=config.request_timeout_seconds,
+            )
+        except ValueError as exc:
+            raise ModelError(f"Invalid model configuration: {exc}") from exc
+
+    def for_workload(
+        self,
+        workload: WorkloadType,
+        *,
+        overrides: dict[WorkloadType, "ModelConfig"] | None = None,
+    ) -> "ModelConfig":
+        """Return the ModelConfig for a given workload, applying env or explicit overrides."""
+        if overrides and workload in overrides:
+            return overrides[workload]
+
+        env_var = _WORKLOAD_MODEL_ENV.get(workload)
+        env_model = os.getenv(env_var, "").strip() if env_var else ""
+        updates: dict[str, object] = {}
+        if env_model:
+            updates["model"] = env_model
+        if workload == WorkloadType.ROUTING and self.api_type == APIType.CHAT_COMPLETIONS:
+            if self.requires_none_reasoning_for_chat_tools(env_model or self.model):
+                updates["reasoning_effort"] = "none"
+        return self.model_copy(update=updates) if updates else self
 
     def supports_reasoning(self, model_name: str | None = None) -> bool:
         """Return True when the target model supports reasoning_effort / reasoning.effort."""
@@ -73,6 +142,14 @@ class ModelConfig(BaseModel):
         target_model = (model_name or self.model).strip()
         raw_effort = explicit_effort if explicit_effort is not None else self.reasoning_effort
         normalized = raw_effort.strip().lower() if isinstance(raw_effort, str) else None
+        if normalized == "":
+            normalized = None
+
+        if normalized is not None and normalized not in VALID_REASONING_EFFORTS:
+            valid = ", ".join(sorted(VALID_REASONING_EFFORTS))
+            raise ModelError(
+                f"Unsupported reasoning_effort '{normalized}'. Expected one of: {valid}."
+            )
 
         if self.api_type == APIType.CHAT_COMPLETIONS:
             if not normalized:
@@ -100,6 +177,10 @@ class ModelConfig(BaseModel):
             return None
         if explicit_effort is None and not self.supports_reasoning(target_model):
             return None
+        if explicit_effort is not None and not self.supports_reasoning(target_model):
+            raise ModelError(
+                f"reasoning_effort='{normalized}' is not supported for non-reasoning model '{target_model}'."
+            )
         return normalized
 
     def resolve_temperature(
@@ -117,8 +198,6 @@ class ModelConfig(BaseModel):
         if self.supports_reasoning(model_name) and resolved_effort not in (None, "none"):
             return None
         if self.requires_none_reasoning_for_chat_tools(model_name) and self.api_type == APIType.RESPONSES:
-            # Responses API on reasoning models may reject temperature when reasoning is configured;
-            # only forward if explicitly requested or non-reasoning.
             if resolved_effort is not None and resolved_effort != "none":
                 return None
         return self.temperature
