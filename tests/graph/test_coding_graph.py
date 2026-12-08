@@ -333,3 +333,54 @@ def test_coding_subgraph_bounded_repair_loop_recovers_and_stops_at_max_repairs(
     assert s["repair_count"] == 3
     assert "Verification failed after 3 repair attempt(s)" in s["answer"]
     assert events[-1].event_type == EventType.AGENT_FAILED
+
+
+def test_coding_subgraph_normalizes_root_and_src_paths_in_structured_workspace(
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "structured"
+    (workspace / "source").mkdir(parents=True)
+    (workspace / "tests").mkdir(parents=True)
+    exec_log: list[str] = []
+    registry, dispatcher = _make_coding_tools(
+        workspace,
+        [_PytestOutput(passed=True, total=1, passed_count=1, failed_count=0, output="1 passed")],
+        exec_log,
+    )
+    client = _ScriptedCodingClient(
+        [
+            ImplementationPlan(summary="DAG shortest paths"),
+            CodeGenerationOutput(
+                files=[
+                    ProposedFilePatch(path="dag_shortest_paths.py", content="def shortest_paths(): pass"),
+                    ProposedFilePatch(path="src/helpers.py", content="def helper(): pass"),
+                    ProposedFilePatch(path="test_dag.py", content="def test_it(): pass", is_test=True),
+                ]
+            ),
+        ]
+    )
+    graph = build_coding_subgraph(
+        client,
+        dispatcher=dispatcher,
+        registry=registry,
+        checkpointer=create_sqlite_checkpointer(tmp_path / "norm.sqlite"),
+    )
+    cfg = {"configurable": {"thread_id": "coding-normalize"}}
+
+    paused = graph.invoke(
+        {"user_input": "Implement DAG shortest paths", "workspace_root": str(workspace)},
+        config=cfg,
+    )
+    assert "__interrupt__" in paused
+    proposed_paths = [p["path"] for p in paused["__interrupt__"][0].value["proposed_files"]]
+    assert proposed_paths == [
+        "source/dag_shortest_paths.py",
+        "source/helpers.py",
+        "tests/test_dag.py",
+    ]
+
+    resumed = graph.invoke(Command(resume=True), config=cfg)
+    assert resumed["verification_report"]["passed"] is True
+    assert (workspace / "source/dag_shortest_paths.py").exists()
+    assert (workspace / "source/helpers.py").exists()
+    assert (workspace / "tests/test_dag.py").exists()

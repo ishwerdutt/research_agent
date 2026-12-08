@@ -1,0 +1,85 @@
+{
+  "execution_id": "7fc93c6bd7cd4e20_a1bbcd",
+  "project_id": "default-paper",
+  "command": [
+    "pytest"
+  ],
+  "exit_code": 1,
+  "timed_out": false,
+  "duration_seconds": 0.0,
+  "evidence_dir": "outputs/execution_7fc93c6bd7cd4e20_a1bbcd",
+  "execution_json_path": "outputs/execution_7fc93c6bd7cd4e20_a1bbcd/execution.json",
+  "stdout_log_path": "outputs/execution_7fc93c6bd7cd4e20_a1bbcd/stdout.log",
+  "stderr_log_path": "outputs/execution_7fc93c6bd7cd4e20_a1bbcd/stderr.log",
+  "artifacts": [
+    {
+      "path": "outputs/execution_7fc93c6bd7cd4e20_a1bbcd/artifacts/checkpoints.sqlite",
+      "size_bytes": 962560,
+      "sha256": "d8f223c3791a79a1ddf8df25ee817ffa652f453b27fdd5435d78bee1d43ae8fa",
+      "artifact_type": "file"
+    },
+    {
+      "path": "outputs/execution_7fc93c6bd7cd4e20_a1bbcd/artifacts/checkpoints.sqlite-shm",
+      "size_bytes": 32768,
+      "sha256": "84ffcb7fb7b2eb687ead1394fbbd95754a9562f70ce0dc962fb56e3728a9ffa0",
+      "artifact_type": "file"
+    },
+    {
+      "path": "outputs/execution_7fc93c6bd7cd4e20_a1bbcd/artifacts/checkpoints.sqlite-wal",
+      "size_bytes": 2599752,
+      "sha256": "af2c02f129e0e3a36b7cb126e5d9a76e732f52b505577c2f8f5bef9aa6e63b5e",
+      "artifact_type": "file"
+    },
+    {
+      "path": "outputs/execution_7fc93c6bd7cd4e20_a1bbcd/artifacts/evidence.sqlite",
+      "size_bytes": 12288,
+      "sha256": "f9de35687f524907562fcc759d86c16426afdb653b42cd15d740aa347e209948",
+      "artifact_type": "file"
+    }
+  ],
+  "verification": {
+    "execution_id": "7fc93c6bd7cd4e20_a1bbcd",
+    "success": false,
+    "total": 4,
+    "passed": 3,
+    "failed": 1,
+    "skipped": 0,
+    "errors": 0,
+    "exit_code": 1,
+    "timed_out": false,
+    "duration_seconds": 0.0,
+    "artifacts": [
+      {
+        "path": "outputs/checkpoints.sqlite",
+        "size_bytes": 962560,
+        "sha256": "d8f223c3791a79a1ddf8df25ee817ffa652f453b27fdd5435d78bee1d43ae8fa",
+        "artifact_type": "file"
+      },
+      {
+        "path": "outputs/checkpoints.sqlite-shm",
+        "size_bytes": 32768,
+        "sha256": "84ffcb7fb7b2eb687ead1394fbbd95754a9562f70ce0dc962fb56e3728a9ffa0",
+        "artifact_type": "file"
+      },
+      {
+        "path": "outputs/checkpoints.sqlite-wal",
+        "size_bytes": 2599752,
+        "sha256": "af2c02f129e0e3a36b7cb126e5d9a76e732f52b505577c2f8f5bef9aa6e63b5e",
+        "artifact_type": "file"
+      },
+      {
+        "path": "outputs/evidence.sqlite",
+        "size_bytes": 12288,
+        "sha256": "f9de35687f524907562fcc759d86c16426afdb653b42cd15d740aa347e209948",
+        "artifact_type": "file"
+      }
+    ],
+    "test_cases": [],
+    "verified_claims": [],
+    "unverified_claims": [
+      "No verified test cases executed."
+    ],
+    "summary": "Verification failed: 3 passed, 1 failed/error out of 4 total."
+  },
+  "created_at": "2026-12-08T22:03:03.360820Z"
+}

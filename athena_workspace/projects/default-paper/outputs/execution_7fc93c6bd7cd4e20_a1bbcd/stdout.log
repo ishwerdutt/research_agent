@@ -1,0 +1,37 @@
+============================= test session starts ==============================
+platform linux -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+cachedir: /tmp/.pytest_cache
+rootdir: /workspace
+plugins: anyio-4.16.0, langsmith-0.16.10
+collected 4 items
+
+tests/test_dag_shortest_path.py .F..                                     [100%]
+
+=================================== FAILURES ===================================
+________________________ test_multi_edge_shortest_path _________________________
+
+    def test_multi_edge_shortest_path():
+        graph = {
+            "A": [("B", 2), ("C", 1)],
+            "B": [("D", 5)],
+            "C": [("B", 1), ("D", 8)],
+            "D": [],
+        }
+    
+        distance, path = shortest_path(graph, "A", "D")
+    
+        assert distance == 7
+>       assert path == ["A", "C", "B", "D"]
+E       AssertionError: assert ['A', 'B', 'D'] == ['A', 'C', 'B', 'D']
+E         
+E         At index 1 diff: 'B' != 'C'
+E         Right contains one more item: 'D'
+E         Use -v to get more diff
+
+tests/test_dag_shortest_path.py:22: AssertionError
+-------- generated xml file: /workspace/outputs/_junit_0bed50a99085.xml --------
+=========================== short test summary info ============================
+FAILED tests/test_dag_shortest_path.py::test_multi_edge_shortest_path - Asser...
+========================= 1 failed, 3 passed in 0.04s ==========================
+
+In /venv/lib/python3.15/site-packages/__editable__.athena-0.1.0.pth: /home/carpenter/Desktop/dev/athena/src does not exist; skipping sys.path append

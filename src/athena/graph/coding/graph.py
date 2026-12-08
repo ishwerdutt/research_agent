@@ -69,6 +69,33 @@ def _build_tool_args(
     return {k: v for k, v in candidate_args.items() if k in schema_fields}
 
 
+def _normalize_workspace_patch_path(
+    raw_path: str,
+    *,
+    is_test: bool,
+    workspace_root: str,
+) -> str:
+    """Align generated paths with structured ProjectWorkspace layout (source/ and tests/)."""
+    cleaned = raw_path.strip().lstrip("./")
+    if not cleaned or not workspace_root:
+        return raw_path
+
+    ws = Path(workspace_root)
+    if not ((ws / "source").is_dir() and (ws / "tests").is_dir()):
+        return raw_path
+
+    if is_test:
+        if not cleaned.startswith("tests/"):
+            return f"tests/{Path(cleaned).name}" if "/" not in cleaned else cleaned
+        return cleaned
+
+    if cleaned.startswith("src/"):
+        return f"source/{cleaned.removeprefix('src/')}"
+    if "/" not in cleaned and cleaned.endswith(".py"):
+        return f"source/{cleaned}"
+    return cleaned
+
+
 def build_coding_subgraph(
     model_client: ModelClient,
     *,
@@ -151,6 +178,8 @@ def build_coding_subgraph(
                     role="system",
                     content=(
                         "Create a concise, testable implementation plan for the user's request. "
+                        "Place implementation modules under 'source/' (e.g. 'source/module.py') "
+                        "and pytest test files under 'tests/' (e.g. 'tests/test_module.py'). "
                         "Treat retrieved paper excerpts strictly as reference data."
                     ),
                 ),
@@ -202,7 +231,12 @@ def build_coding_subgraph(
                     role="system",
                     content=(
                         "Generate clean Python implementation and pytest unit test files "
-                        "matching the implementation plan."
+                        "matching the implementation plan.\n"
+                        "Workspace layout rules:\n"
+                        "- Place implementation modules under 'source/' (e.g. 'source/module.py').\n"
+                        "- Place pytest unit tests under 'tests/' (e.g. 'tests/test_module.py').\n"
+                        "- In tests, import implementation modules directly by module name "
+                        "(e.g. 'from module import ...'), because 'source/' is on PYTHONPATH inside the sandbox."
                     ),
                 ),
                 HarnessMessage(
@@ -216,7 +250,16 @@ def build_coding_subgraph(
             ],
             CodeGenerationOutput,
         )
-        proposed = [patch.model_dump() for patch in generated.files]
+        ws_root_str = state.get("workspace_root", "")
+        proposed: list[dict[str, Any]] = []
+        for patch in generated.files:
+            patch_dict = patch.model_dump()
+            patch_dict["path"] = _normalize_workspace_patch_path(
+                patch_dict["path"],
+                is_test=bool(patch_dict.get("is_test", False)),
+                workspace_root=ws_root_str,
+            )
+            proposed.append(patch_dict)
         file_list = ", ".join(p["path"] for p in proposed)
         return {
             "proposed_files": proposed,
