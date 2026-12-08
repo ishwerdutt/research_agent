@@ -25,7 +25,7 @@ class ExecutionBudgetConfig:
 class AthenaConfig:
     """Runtime configuration and execution budgets for Athena."""
 
-    model_name: str = os.getenv("ATHENA_MODEL", "gpt-4o-mini")
+    model_name: str = os.getenv("ATHENA_MODEL", "gpt-6-luna")
     temperature: float = 0.0
     max_tokens: int = 2000
     request_timeout_seconds: float = 60.0
