@@ -1,0 +1,13 @@
+============================= test session starts ==============================
+platform linux -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+cachedir: /tmp/.pytest_cache
+rootdir: /workspace
+plugins: anyio-4.16.0, langsmith-0.16.10
+collected 2 items
+
+tests/test_example_shortest_paths_dag.py ..                              [100%]
+
+-------- generated xml file: /workspace/outputs/_junit_3028ef8a5182.xml --------
+============================== 2 passed in 0.02s ===============================
+
+In /venv/lib/python3.15/site-packages/__editable__.athena-0.1.0.pth: /home/carpenter/Desktop/dev/athena/src does not exist; skipping sys.path append

@@ -21,6 +21,18 @@ from athena.core.harness.providers.openai_responses import (
 from athena.core.messages import HarnessMessage, ToolCallRequest
 
 
+@pytest.fixture(autouse=True)
+def _isolated_model_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep model client unit tests independent of local .env settings."""
+    for key in (
+        "OPENAI_MODEL",
+        "ATHENA_MODEL",
+        "OPENAI_API_MODE",
+        "OPENAI_REASONING_EFFORT",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+
 class SampleSchema(BaseModel):
     topic: str
     score: int

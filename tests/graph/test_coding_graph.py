@@ -384,3 +384,173 @@ def test_coding_subgraph_normalizes_root_and_src_paths_in_structured_workspace(
     assert (workspace / "source/dag_shortest_paths.py").exists()
     assert (workspace / "source/helpers.py").exists()
     assert (workspace / "tests/test_dag.py").exists()
+
+
+def test_coding_subgraph_runs_example_script_and_collects_stdout_and_plots(
+    tmp_path: Path,
+) -> None:
+    class _PytestArgsInput(BaseModel):
+        paths: list[str] = []
+        extra_args: list[str] = []
+
+    class _PytestArgsOutput(BaseModel):
+        passed: bool
+        total: int
+        passed_count: int
+        failed_count: int
+        output: str = ""
+        artifacts: list[dict[str, Any]] = []
+        error: str | None = None
+
+    class _ScriptInput(BaseModel):
+        script_path: str
+
+    class _ScriptOutput(BaseModel):
+        passed: bool
+        stdout: str = ""
+        stderr: str = ""
+        artifacts: list[dict[str, Any]] = []
+        error: str | None = None
+
+    workspace = tmp_path / "run_script_ws"
+    (workspace / "source").mkdir(parents=True)
+    (workspace / "tests").mkdir(parents=True)
+    captured_pytest_args: list[list[str]] = []
+    ran_scripts: list[str] = []
+
+    def write_handler(args: _WriteInput) -> _WriteOutput:
+        target = workspace / args.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(args.content, encoding="utf-8")
+        return _WriteOutput(written=args.path)
+
+    def pytest_handler(args: _PytestArgsInput) -> _PytestArgsOutput:
+        captured_pytest_args.append(list(args.extra_args))
+        return _PytestArgsOutput(
+            passed=True,
+            total=1,
+            passed_count=1,
+            failed_count=0,
+            output="1 passed in 0.01s",
+        )
+
+    def script_handler(args: _ScriptInput) -> _ScriptOutput:
+        ran_scripts.append(args.script_path)
+        return _ScriptOutput(
+            passed=True,
+            stdout="A: 0\nB: 3\nC: 5",
+            artifacts=[{"path": "outputs/plots/dag.png", "artifact_type": "plot"}],
+        )
+
+    registry = ToolRegistry(
+        [
+            ToolDefinition(
+                name="create_workspace_file",
+                description="Write workspace file.",
+                input_schema=_WriteInput,
+                output_schema=_WriteOutput,
+                handler=write_handler,
+                permission=Permission.WRITE,
+                requires_approval=True,
+                path_fields=("path",),
+            ),
+            ToolDefinition(
+                name="run_pytest",
+                description="Run pytest.",
+                input_schema=_PytestArgsInput,
+                output_schema=_PytestArgsOutput,
+                handler=pytest_handler,
+                permission=Permission.EXECUTE,
+                requires_approval=True,
+            ),
+            ToolDefinition(
+                name="run_python_script",
+                description="Run python script.",
+                input_schema=_ScriptInput,
+                output_schema=_ScriptOutput,
+                handler=script_handler,
+                permission=Permission.EXECUTE,
+                requires_approval=True,
+                path_fields=("script_path",),
+            ),
+        ]
+    )
+    client = _ScriptedCodingClient(
+        [
+            ImplementationPlan(summary="Run DAG example and plot"),
+            CodeGenerationOutput(
+                files=[
+                    ProposedFilePatch(
+                        path="source/example_dag.py",
+                        content='def main():\n    print("A: 0")\nif __name__ == "__main__":\n    main()\n',
+                    ),
+                    ProposedFilePatch(
+                        path="tests/test_example_dag.py",
+                        content="def test_ok(): pass",
+                        is_test=True,
+                    ),
+                ]
+            ),
+        ]
+    )
+    graph = build_coding_subgraph(
+        client,
+        dispatcher=ToolDispatcher(registry=registry),
+        registry=registry,
+        checkpointer=create_sqlite_checkpointer(tmp_path / "script.sqlite"),
+    )
+    cfg = {"configurable": {"thread_id": "coding-run-script"}}
+
+    paused = graph.invoke(
+        {"user_input": "Run example DAG and plot", "workspace_root": str(workspace)},
+        config=cfg,
+    )
+    assert "__interrupt__" in paused
+
+    resumed = graph.invoke(Command(resume=True), config=cfg)
+    assert captured_pytest_args == [["-rP"]]
+    assert ran_scripts == ["source/example_dag.py"]
+    assert resumed["verification_report"]["passed"] is True
+    assert "A: 0" in resumed["verification_report"]["output"]
+    assert any(a.get("path") == "outputs/plots/dag.png" for a in resumed["artifacts"])
+
+
+def test_coding_subgraph_includes_existing_source_code_in_prompts(tmp_path: Path) -> None:
+    workspace = tmp_path / "context_ws"
+    (workspace / "source").mkdir(parents=True)
+    (workspace / "tests").mkdir(parents=True)
+    (workspace / "source" / "shortest_paths_dag.py").write_text(
+        "def shortest_paths_dag(graph: dict[str, dict[str, float]], source: str) -> dict[str, float]:\n    return {source: 0}\n",
+        encoding="utf-8",
+    )
+
+    registry, dispatcher = _make_coding_tools(
+        workspace,
+        [_PytestOutput(passed=True, total=1, passed_count=1, failed_count=0, output="1 passed")],
+        [],
+    )
+    client = _ScriptedCodingClient(
+        [
+            ImplementationPlan(summary="Use existing signature"),
+            CodeGenerationOutput(
+                files=[
+                    ProposedFilePatch(path="source/example.py", content="x = 1"),
+                    ProposedFilePatch(path="tests/test_example.py", content="def test_x(): pass", is_test=True),
+                ]
+            ),
+        ]
+    )
+    graph = build_coding_subgraph(
+        client,
+        dispatcher=dispatcher,
+        registry=registry,
+        checkpointer=create_sqlite_checkpointer(tmp_path / "ctx.sqlite"),
+    )
+    graph.invoke(
+        {"user_input": "Use shortest_paths_dag", "workspace_root": str(workspace)},
+        config={"configurable": {"thread_id": "ctx-1"}},
+    )
+
+    assert len(client.prompts) == 2
+    assert "def shortest_paths_dag(graph: dict[str, dict[str, float]], source: str)" in client.prompts[0][1]
+    assert "def shortest_paths_dag(graph: dict[str, dict[str, float]], source: str)" in client.prompts[1][1]

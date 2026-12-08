@@ -221,7 +221,7 @@ class AthenaMainWindow(QMainWindow):
         if result.verification_report:
             self._execution.show_verification_report(result.verification_report)
 
-        for artifact in result.artifacts:
+        for artifact in reversed(result.artifacts):
             rel = str(artifact.get("path", ""))
             if Path(rel).suffix.lower() in {".png", ".svg"}:
                 try:
