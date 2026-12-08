@@ -1,45 +1,64 @@
-from dag_shortest_path import shortest_distances, shortest_path
+import math
+
+import pytest
+
+from dag_shortest_path import dag_shortest_paths, shortest_paths
 
 
-def test_direct_path():
-    graph = {"A": [("B", 4)], "B": []}
-
-    assert shortest_path(graph, "A", "B") == (4, ["A", "B"])
-    assert shortest_distances(graph, "A") == {"A": 0, "B": 4}
-
-
-def test_multi_edge_shortest_path():
+def test_basic_paths():
     graph = {
-        "A": [("B", 2), ("C", 1)],
-        "B": [("D", 5)],
-        "C": [("B", 1), ("D", 8)],
-        "D": [],
+        "A": {"B": 3, "C": 6},
+        "B": {"C": 2, "D": 4},
+        "C": {"D": 1},
+        "D": {},
     }
 
-    distance, path = shortest_path(graph, "A", "D")
-
-    assert distance == 7
-    assert path == ["A", "C", "B", "D"]
-    assert sum(
-        weight
-        for start, end in zip(path, path[1:])
-        for neighbor, weight in graph.get(start, [])
-        if neighbor == end
-    ) == distance
-
-
-def test_unreachable_destination():
-    graph = {"A": [("B", 2)], "B": [], "C": []}
-
-    assert shortest_path(graph, "A", "C") == (None, [])
-
-
-def test_negative_edge_weights():
-    graph = {
-        "A": [("B", 3), ("C", 5)],
-        "B": [("C", -4)],
-        "C": [],
+    assert shortest_paths(graph, "A") == {
+        "A": 0,
+        "B": 3,
+        "C": 5,
+        "D": 6,
     }
 
-    assert shortest_path(graph, "A", "C") == (-1, ["A", "B", "C"])
-    assert shortest_distances(graph, "A")["C"] == -1
+
+def test_negative_edge_weights_are_supported():
+    graph = {
+        "s": [("a", 4), ("b", 5)],
+        "a": [("b", -2), ("t", 4)],
+        "b": [("t", 3)],
+        "t": [],
+    }
+
+    assert dag_shortest_paths(graph, "s") == {
+        "s": 0,
+        "a": 4,
+        "b": 2,
+        "t": 5,
+    }
+
+
+def test_unreachable_vertices_have_infinite_distance():
+    graph = {"s": {"a": 2}, "a": {}, "isolated": {}}
+
+    distances = shortest_paths(graph, "s")
+
+    assert distances["s"] == 0
+    assert distances["a"] == 2
+    assert math.isinf(distances["isolated"])
+
+
+def test_cycle_raises_value_error():
+    graph = {"a": {"b": 1}, "b": {"c": 1}, "c": {"a": 1}}
+
+    with pytest.raises(ValueError, match="cyclic"):
+        shortest_paths(graph, "a")
+
+
+def test_missing_source_raises_key_error():
+    with pytest.raises(KeyError, match="source"):
+        shortest_paths({"a": {}}, "missing")
+
+
+def test_non_numeric_edge_weight_raises_value_error():
+    with pytest.raises(ValueError, match="real number"):
+        shortest_paths({"a": {"b": "heavy"}}, "a")

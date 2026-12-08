@@ -1,103 +1,73 @@
-"""Shortest paths in directed acyclic graphs.
+"""Shortest paths in a directed acyclic graph."""
 
-Graphs are represented as mappings from nodes to iterables of ``(neighbor,
-weight)`` pairs. Nodes that appear only as neighbors are treated as having no
-outgoing edges.
-"""
+from __future__ import annotations
 
 from collections.abc import Hashable, Iterable, Mapping
-from typing import TypeVar
-
-Node = TypeVar("Node", bound=Hashable)
-Weight = TypeVar("Weight", int, float)
+import heapq
+import math
 
 
-def _topological_order(graph: Mapping[Node, Iterable[tuple[Node, Weight]]]) -> list[Node]:
-    """Return a topological ordering, raising ValueError if the graph has a cycle."""
+def shortest_paths_dag(
+    graph: Mapping[Hashable, Iterable[tuple[Hashable, float]]],
+    start: Hashable,
+) -> dict[Hashable, float]:
+    """Return shortest distances from *start* in a weighted DAG.
+
+    The graph maps each node to an iterable of ``(neighbor, weight)`` pairs.
+    Nodes that occur only as neighbors are included in the result. Unreachable
+    nodes have distance ``math.inf``. Raises ``ValueError`` if the graph has a
+    cycle.
+    """
+    adjacency: dict[Hashable, list[tuple[Hashable, float]]] = {}
     nodes = set(graph)
-    adjacency: dict[Node, list[tuple[Node, Weight]]] = {}
+    indegree: dict[Hashable, int] = {node: 0 for node in nodes}
+
     for node, edges in graph.items():
         adjacency[node] = list(edges)
-        nodes.update(neighbor for neighbor, _ in adjacency[node])
-
-    state: dict[Node, int] = {}
-    order: list[Node] = []
-
-    def visit(node: Node) -> None:
-        marker = state.get(node, 0)
-        if marker == 1:
-            raise ValueError("shortest paths require a directed acyclic graph")
-        if marker == 2:
-            return
-        state[node] = 1
-        for neighbor, _ in adjacency.get(node, ()):
-            visit(neighbor)
-        state[node] = 2
-        order.append(node)
+        for neighbor, _weight in adjacency[node]:
+            nodes.add(neighbor)
+            indegree.setdefault(neighbor, 0)
+            indegree[neighbor] += 1
 
     for node in nodes:
-        visit(node)
-    order.reverse()
-    return order
+        adjacency.setdefault(node, [])
 
+    # A heap provides deterministic ordering when nodes of the same type are
+    # comparable, without requiring nodes in general to be mutually orderable.
+    ready = [(index, node) for index, node in enumerate(nodes) if indegree[node] == 0]
+    heapq.heapify(ready)
+    order: list[Hashable] = []
+    sequence = len(ready)
+    while ready:
+        _index, node = heapq.heappop(ready)
+        order.append(node)
+        for neighbor, _weight in adjacency[node]:
+            indegree[neighbor] -= 1
+            if indegree[neighbor] == 0:
+                heapq.heappush(ready, (sequence, neighbor))
+                sequence += 1
 
-def _shortest_paths(
-    graph: Mapping[Node, Iterable[tuple[Node, Weight]]], source: Node
-) -> tuple[dict[Node, Weight | int], dict[Node, Node]]:
-    """Compute source distances and predecessors in topological order."""
-    adjacency = {node: list(edges) for node, edges in graph.items()}
-    order = _topological_order(adjacency)
-    if source not in order:
-        order.append(source)
+    if len(order) != len(nodes):
+        raise ValueError("graph contains a cycle; shortest_paths_dag requires a DAG")
 
-    distances: dict[Node, Weight | int] = {source: 0}
-    predecessors: dict[Node, Node] = {}
+    distances = {node: math.inf for node in nodes}
+    distances[start] = 0
+    # Include a start node that does not otherwise appear in the graph.
+    if start not in adjacency:
+        adjacency[start] = []
+        order.append(start)
+
     for node in order:
-        if node not in distances:
+        distance = distances.get(node, math.inf)
+        if distance == math.inf:
             continue
         for neighbor, weight in adjacency.get(node, ()):
-            candidate = distances[node] + weight
-            if neighbor not in distances or candidate < distances[neighbor]:
+            candidate = distance + weight
+            if candidate < distances.get(neighbor, math.inf):
                 distances[neighbor] = candidate
-                predecessors[neighbor] = node
-    return distances, predecessors
-
-
-def shortest_distances(
-    graph: Mapping[Node, Iterable[tuple[Node, Weight]]], source: Node
-) -> dict[Node, Weight | int]:
-    """Return shortest distances from ``source`` to all reachable nodes.
-
-    Negative edge weights are supported because the graph must be a DAG.
-    """
-    distances, _ = _shortest_paths(graph, source)
     return distances
 
 
-def shortest_path(
-    graph: Mapping[Node, Iterable[tuple[Node, Weight]]], source: Node, destination: Node
-) -> tuple[Weight | int | None, list[Node]]:
-    """Return ``(distance, path)`` from source to destination.
-
-    An unreachable destination returns ``(None, [])``.
-    """
-    distances, predecessors = _shortest_paths(graph, source)
-    if destination not in distances:
-        return None, []
-
-    path = [destination]
-    while path[-1] != source:
-        path.append(predecessors[path[-1]])
-    path.reverse()
-    return distances[destination], path
-
-
-if __name__ == "__main__":
-    example = {
-        "A": [("B", 2), ("C", 1)],
-        "B": [("D", 5)],
-        "C": [("B", 1)],
-        "D": [],
-    }
-    distance, path = shortest_path(example, "A", "D")
-    print(f"Shortest distance: {distance}; path: {' -> '.join(path)}")
+def format_distances(distances: Mapping[Hashable, float]) -> str:
+    """Format a distance mapping as one ``node: distance`` entry per line."""
+    return "\n".join(f"{node}: {distance}" for node, distance in distances.items())
