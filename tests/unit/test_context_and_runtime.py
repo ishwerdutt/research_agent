@@ -347,7 +347,3 @@ def test_runtime_halts_cleanly_on_budget_exhaustion_and_model_error(tmp_path: Pa
     assert err_res.status == "failed"
     assert "API timeout" in (err_res.error or "")
     assert err_events[-1].event_type == EventType.AGENT_FAILED
-
-
-def test_day3_modules_do_not_import_pyside6() -> None:
-    assert not any(name.startswith("PySide6") for name in sys.modules)

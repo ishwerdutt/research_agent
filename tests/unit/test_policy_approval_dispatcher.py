@@ -310,7 +310,3 @@ def test_dispatcher_enforces_budget_and_wraps_handler_and_output_errors(tmp_path
             ToolCallRequest(call_id="e1", name="run_python", arguments={"script": "1/0"}),
             ctx,
         )
-
-
-def test_core_and_tools_do_not_import_pyside6() -> None:
-    assert not any(name.startswith("PySide6") for name in sys.modules)

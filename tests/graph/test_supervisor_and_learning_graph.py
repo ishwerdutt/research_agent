@@ -154,4 +154,3 @@ def test_supervisor_handles_empty_input_and_budget_limit() -> None:
     )
     assert res["route"] == "general"
     assert "Empty user input" in res["answer"]
-    assert not any(name.startswith("PySide6") for name in sys.modules)

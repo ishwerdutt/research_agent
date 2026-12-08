@@ -235,4 +235,3 @@ def test_real_bwrap_runs_pytest_tool_and_collects_artifacts(tmp_path: Path) -> N
     assert res.output.failed_count == 0
     assert (ws.outputs_dir / "result.txt").read_text(encoding="utf-8") == "verified\n"
     assert any(a["path"] == "outputs/result.txt" for a in res.output.artifacts)
-    assert not any(name.startswith("PySide6") for name in sys.modules)

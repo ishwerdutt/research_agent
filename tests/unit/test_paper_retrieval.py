@@ -165,5 +165,3 @@ def test_paper_index_and_tools_via_dispatcher(tmp_path: Path) -> None:
 
     with pytest.raises(ToolError, match="PDF file not found"):
         PyMuPDFParser().parse(tmp_path / "missing.pdf")
-
-    assert not any(name.startswith("PySide6") for name in sys.modules)

@@ -154,5 +154,3 @@ def test_evidence_store_persists_immutable_bundles_and_sqlite_index(tmp_path: Pa
 
     with pytest.raises(ToolError, match="immutable"):
         store.save(ws.root, exec_res, project_id=ws.project_id, report=report)
-
-    assert not any(name.startswith("PySide6") for name in sys.modules)

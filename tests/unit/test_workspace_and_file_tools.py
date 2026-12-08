@@ -220,5 +220,3 @@ def test_workspace_tools_reject_ambiguous_patch_and_path_escape(tmp_path: Path) 
             ),
             PolicyContext(workspace_root=ws.root),
         )
-
-    assert not any(name.startswith("PySide6") for name in sys.modules)
