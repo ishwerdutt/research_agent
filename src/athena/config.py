@@ -9,6 +9,26 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 load_dotenv()
 
 
+def _default_model_name() -> str:
+    return (
+        os.getenv("OPENAI_MODEL", "").strip()
+        or os.getenv("ATHENA_MODEL", "").strip()
+        or "gpt-6-luna"
+    )
+
+
+def _default_api_mode() -> str:
+    return os.getenv("OPENAI_API_MODE", "").strip().lower() or "chat_completions"
+
+
+def _default_reasoning_effort() -> str | None:
+    raw = os.getenv("OPENAI_REASONING_EFFORT")
+    if raw is None:
+        return None
+    cleaned = raw.strip().lower()
+    return cleaned or None
+
+
 @dataclass(frozen=True)
 class ExecutionBudgetConfig:
     """Default configurable execution limits for a harness task."""
@@ -25,7 +45,9 @@ class ExecutionBudgetConfig:
 class AthenaConfig:
     """Runtime configuration and execution budgets for Athena."""
 
-    model_name: str = os.getenv("ATHENA_MODEL", "gpt-6-luna")
+    model_name: str = field(default_factory=_default_model_name)
+    api_mode: str = field(default_factory=_default_api_mode)
+    reasoning_effort: str | None = field(default_factory=_default_reasoning_effort)
     temperature: float = 0.0
     max_tokens: int = 2000
     request_timeout_seconds: float = 60.0

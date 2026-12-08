@@ -39,6 +39,44 @@ class ModelClient(Protocol):
         ...
 
 
+_REASONING_CHAT_PREFIXES = ("gpt-6", "gpt-5", "o1", "o3", "o4")
+_TOOLS_REQUIRE_NONE_REASONING_PREFIXES = ("gpt-6", "gpt-5")
+
+
+def _supports_reasoning_effort(model: str) -> bool:
+    return model.strip().lower().startswith(_REASONING_CHAT_PREFIXES)
+
+
+def _requires_none_reasoning_for_chat_tools(model: str) -> bool:
+    return model.strip().lower().startswith(_TOOLS_REQUIRE_NONE_REASONING_PREFIXES)
+
+
+def _resolve_chat_reasoning_effort(
+    model: str,
+    explicit_effort: str | None,
+    config_effort: str | None,
+    *,
+    has_tools: bool,
+) -> str | None:
+    """Resolve and validate reasoning_effort for Chat Completions requests."""
+    raw_effort = explicit_effort if explicit_effort is not None else config_effort
+    normalized = raw_effort.strip().lower() if isinstance(raw_effort, str) else None
+    if not normalized:
+        if _requires_none_reasoning_for_chat_tools(model):
+            return "none"
+        return None
+    if explicit_effort is None and not _supports_reasoning_effort(model):
+        # Avoid sending a global config reasoning_effort to non-reasoning models (e.g. gpt-4o-mini).
+        return None
+
+    if has_tools and _requires_none_reasoning_for_chat_tools(model) and normalized != "none":
+        raise ModelError(
+            f"Function tools with reasoning_effort='{normalized}' are not supported for "
+            f"{model} on /v1/chat/completions. Set reasoning_effort='none' or use /v1/responses."
+        )
+    return normalized
+
+
 def _to_openai_messages(messages: list[HarnessMessage]) -> list[dict[str, Any]]:
     payload: list[dict[str, Any]] = []
     for msg in messages:
@@ -74,20 +112,52 @@ class OpenAIModelClient:
         self._config = config or AthenaConfig()
         self._client = client or OpenAI(timeout=self._config.request_timeout_seconds)
 
+    def _build_chat_request_kwargs(
+        self,
+        messages: list[HarnessMessage],
+        *,
+        has_tools: bool = False,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        api_mode = (self._config.api_mode or "chat_completions").strip().lower()
+        if api_mode != "chat_completions":
+            raise ModelError(
+                f"Configured api_mode='{api_mode}' is not supported by OpenAIModelClient "
+                "(Chat Completions). Set OPENAI_API_MODE=chat_completions."
+            )
+
+        model = kwargs.pop("model", self._config.model_name)
+        explicit_effort = kwargs.pop("reasoning_effort", None)
+        resolved_effort = _resolve_chat_reasoning_effort(
+            model,
+            explicit_effort,
+            self._config.reasoning_effort,
+            has_tools=has_tools,
+        )
+
+        request_kwargs: dict[str, Any] = {
+            "model": model,
+            "messages": _to_openai_messages(messages),
+            "max_completion_tokens": kwargs.pop("max_tokens", self._config.max_tokens),
+        }
+        if resolved_effort is not None:
+            request_kwargs["reasoning_effort"] = resolved_effort
+        request_kwargs.update(kwargs)
+        return request_kwargs
+
     def generate(
         self,
         messages: list[HarnessMessage],
         tools: list[dict[str, Any]] | None = None,
         **kwargs: Any,
     ) -> ModelResponse:
-        request_kwargs: dict[str, Any] = {
-            "model": kwargs.pop("model", self._config.model_name),
-            "messages": _to_openai_messages(messages),
-            "max_completion_tokens": kwargs.pop("max_tokens", self._config.max_tokens),
-        }
+        request_kwargs = self._build_chat_request_kwargs(
+            messages,
+            has_tools=bool(tools),
+            **kwargs,
+        )
         if tools:
             request_kwargs["tools"] = tools
-        request_kwargs.update(kwargs)
 
         try:
             completion = self._client.chat.completions.create(**request_kwargs)
@@ -140,13 +210,12 @@ class OpenAIModelClient:
         output_schema: type[SchemaT],
         **kwargs: Any,
     ) -> SchemaT:
-        request_kwargs: dict[str, Any] = {
-            "model": kwargs.pop("model", self._config.model_name),
-            "messages": _to_openai_messages(messages),
-            "response_format": output_schema,
-            "max_completion_tokens": kwargs.pop("max_tokens", self._config.max_tokens),
-        }
-        request_kwargs.update(kwargs)
+        request_kwargs = self._build_chat_request_kwargs(
+            messages,
+            has_tools=False,
+            response_format=output_schema,
+            **kwargs,
+        )
 
         try:
             completion = self._client.beta.chat.completions.parse(**request_kwargs)

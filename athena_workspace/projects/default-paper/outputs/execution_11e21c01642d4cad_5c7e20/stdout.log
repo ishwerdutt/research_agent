@@ -1,0 +1,25 @@
+============================= test session starts ==============================
+platform linux -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+cachedir: /tmp/.pytest_cache
+rootdir: /workspace
+plugins: anyio-4.16.0, langsmith-0.16.10
+collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+______________ ERROR collecting tests/test_dag_shortest_paths.py _______________
+ImportError while importing test module '/workspace/tests/test_dag_shortest_paths.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib64/python3.15/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_dag_shortest_paths.py:3: in <module>
+    from dag_shortest_paths import format_distances, shortest_paths_dag
+E   ModuleNotFoundError: No module named 'dag_shortest_paths'. Did you mean: 'test_dag_shortest_paths'?
+-------- generated xml file: /workspace/outputs/_junit_ea96e32c7dc9.xml --------
+=========================== short test summary info ============================
+ERROR tests/test_dag_shortest_paths.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.11s ===============================
+
+In /venv/lib/python3.15/site-packages/__editable__.athena-0.1.0.pth: /home/carpenter/Desktop/dev/athena/src does not exist; skipping sys.path append
