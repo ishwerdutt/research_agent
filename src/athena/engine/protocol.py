@@ -15,6 +15,9 @@ EngineMethod = Literal[
     "create_project",
     "load_project",
     "ingest_paper",
+    "list_papers",
+    "search_papers",
+    "list_executions",
     "start_task",
     "resume_task",
     "shutdown",
@@ -53,6 +56,8 @@ class EngineReadyFrame(BaseModel):
     type: Literal["ready"] = "ready"
     version: str = ENGINE_PROTOCOL_VERSION
     workspace_base_dir: str
+    model_name: str = ""
+    api_mode: str = ""
 
 
 class EngineEventFrame(BaseModel):

@@ -37,6 +37,10 @@ pub enum EngineFrame {
     Ready {
         version: String,
         workspace_base_dir: String,
+        #[serde(default)]
+        model_name: String,
+        #[serde(default)]
+        api_mode: String,
     },
     Event {
         event: AthenaEvent,
@@ -156,4 +160,6 @@ pub struct EngineStatus {
     pub protocol_version: String,
     pub workspace_base_dir: String,
     pub python_bin: String,
+    pub model_name: String,
+    pub api_mode: String,
 }

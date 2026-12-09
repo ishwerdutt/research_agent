@@ -13,8 +13,8 @@ use tokio::sync::{oneshot, Mutex};
 use uuid::Uuid;
 
 use crate::protocol::{
-    AthenaEvent, EngineFrame, EngineRequest, EngineStatus, ProjectWorkspaceInfo, ResearchPaperInfo,
-    ServiceTurnResult,
+    AthenaEvent, EngineFrame, EngineRequest, EngineStatus, EvidenceReference,
+    ProjectWorkspaceInfo, ResearchPaperInfo, ServiceTurnResult,
 };
 
 #[derive(Debug, Error)]
@@ -114,6 +114,8 @@ pub struct EngineClient {
     config: EngineLaunchConfig,
     protocol_version: String,
     workspace_base_dir: String,
+    model_name: String,
+    api_mode: String,
     stdin: Arc<Mutex<ChildStdin>>,
     pending: PendingMap,
     child: Arc<Mutex<Child>>,
@@ -167,7 +169,7 @@ impl EngineClient {
         }
 
         let pending: PendingMap = Arc::new(Mutex::new(HashMap::new()));
-        let (ready_tx, ready_rx) = oneshot::channel::<(String, String)>();
+        let (ready_tx, ready_rx) = oneshot::channel::<(String, String, String, String)>();
 
         let pending_reader = Arc::clone(&pending);
         tokio::spawn(async move {
@@ -183,9 +185,11 @@ impl EngineClient {
                     Ok(EngineFrame::Ready {
                         version,
                         workspace_base_dir,
+                        model_name,
+                        api_mode,
                     }) => {
                         if let Some(tx) = ready_sender.take() {
-                            let _ = tx.send((version, workspace_base_dir));
+                            let _ = tx.send((version, workspace_base_dir, model_name, api_mode));
                         }
                     }
                     Ok(EngineFrame::Event { event }) => {
@@ -228,7 +232,7 @@ impl EngineClient {
             }
         });
 
-        let (protocol_version, workspace_base_dir) =
+        let (protocol_version, workspace_base_dir, model_name, api_mode) =
             tokio::time::timeout(Duration::from_secs(15), ready_rx)
                 .await
                 .map_err(|_| EngineClientError::HandshakeTimeout)?
@@ -238,6 +242,8 @@ impl EngineClient {
             config,
             protocol_version,
             workspace_base_dir,
+            model_name,
+            api_mode,
             stdin: Arc::new(Mutex::new(stdin)),
             pending,
             child: Arc::new(Mutex::new(child)),
@@ -250,6 +256,8 @@ impl EngineClient {
             protocol_version: self.protocol_version.clone(),
             workspace_base_dir: self.workspace_base_dir.clone(),
             python_bin: self.config.python_bin.display().to_string(),
+            model_name: self.model_name.clone(),
+            api_mode: self.api_mode.clone(),
         }
     }
 
@@ -362,6 +370,67 @@ impl EngineClient {
             .await?;
         let parsed: PaperOut = serde_json::from_value(val)?;
         Ok(parsed.paper)
+    }
+
+    pub async fn list_papers(
+        &self,
+        project_id: &str,
+    ) -> Result<Vec<ResearchPaperInfo>, EngineClientError> {
+        #[derive(Deserialize)]
+        struct PapersOut {
+            papers: Vec<ResearchPaperInfo>,
+        }
+        let val = self
+            .call("list_papers", json!({ "project_id": project_id }))
+            .await?;
+        let parsed: PapersOut = serde_json::from_value(val)?;
+        Ok(parsed.papers)
+    }
+
+    pub async fn search_papers(
+        &self,
+        project_id: &str,
+        query: &str,
+        top_k: usize,
+    ) -> Result<Vec<EvidenceReference>, EngineClientError> {
+        #[derive(Deserialize)]
+        struct SearchOut {
+            citations: Vec<EvidenceReference>,
+        }
+        let val = self
+            .call(
+                "search_papers",
+                json!({
+                    "project_id": project_id,
+                    "query": query,
+                    "top_k": top_k,
+                }),
+            )
+            .await?;
+        let parsed: SearchOut = serde_json::from_value(val)?;
+        Ok(parsed.citations)
+    }
+
+    pub async fn list_executions(
+        &self,
+        project_id: &str,
+        limit: usize,
+    ) -> Result<Vec<Value>, EngineClientError> {
+        #[derive(Deserialize)]
+        struct ExecsOut {
+            executions: Vec<Value>,
+        }
+        let val = self
+            .call(
+                "list_executions",
+                json!({
+                    "project_id": project_id,
+                    "limit": limit,
+                }),
+            )
+            .await?;
+        let parsed: ExecsOut = serde_json::from_value(val)?;
+        Ok(parsed.executions)
     }
 
     pub async fn start_task(

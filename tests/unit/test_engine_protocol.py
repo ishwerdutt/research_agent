@@ -108,6 +108,9 @@ def test_engine_lifecycle_projects_and_error_handling(tmp_path: Path) -> None:
             {"id": "2", "method": "create_project", "params": {"project_id": "demo-paper", "name": "Demo"}},
             {"id": "3", "method": "list_projects"},
             {"id": "4", "method": "ingest_paper", "params": {"project_id": "demo-paper", "pdf_path": str(pdf_path)}},
+            {"id": "4b", "method": "list_papers", "params": {"project_id": "demo-paper"}},
+            {"id": "4c", "method": "search_papers", "params": {"project_id": "demo-paper", "query": "add_one"}},
+            {"id": "4d", "method": "list_executions", "params": {"project_id": "demo-paper"}},
             {"id": "5", "method": "load_project", "params": {"project_id": "missing-project"}},
             "{not valid json",
             {"id": "6", "method": "unknown_method"},
@@ -130,6 +133,15 @@ def test_engine_lifecycle_projects_and_error_handling(tmp_path: Path) -> None:
 
     assert by_id["4"]["ok"] is True
     assert by_id["4"]["result"]["paper"]["page_count"] == 1
+
+    assert by_id["4b"]["ok"] is True
+    assert len(by_id["4b"]["result"]["papers"]) == 1
+
+    assert by_id["4c"]["ok"] is True
+    assert len(by_id["4c"]["result"]["citations"]) >= 1
+
+    assert by_id["4d"]["ok"] is True
+    assert by_id["4d"]["result"]["executions"] == []
 
     assert by_id["5"]["ok"] is False
     assert by_id["5"]["error"]["code"] == "ToolError"

@@ -8,7 +8,8 @@ use tauri::State;
 
 use crate::engine::EngineClient;
 use crate::protocol::{
-    EngineStatus, ProjectWorkspaceInfo, ResearchPaperInfo, ServiceTurnResult, WorkspaceFileEntry,
+    EngineStatus, EvidenceReference, ProjectWorkspaceInfo, ResearchPaperInfo, ServiceTurnResult,
+    WorkspaceFileEntry,
 };
 
 pub struct AppState {
@@ -148,6 +149,70 @@ pub async fn ingest_paper(
         .ingest_paper(&project_id, &pdf_path)
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_papers(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<ResearchPaperInfo>, String> {
+    state
+        .engine
+        .list_papers(&project_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn search_papers(
+    state: State<'_, AppState>,
+    project_id: String,
+    query: String,
+    top_k: Option<usize>,
+) -> Result<Vec<EvidenceReference>, String> {
+    state
+        .engine
+        .search_papers(&project_id, &query, top_k.unwrap_or(6))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_executions(
+    state: State<'_, AppState>,
+    project_id: String,
+    limit: Option<usize>,
+) -> Result<Vec<Value>, String> {
+    state
+        .engine
+        .list_executions(&project_id, limit.unwrap_or(30))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn save_uploaded_paper(
+    project_root: String,
+    filename: String,
+    content_base64: String,
+) -> Result<String, String> {
+    let base_name = Path::new(filename.trim())
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Invalid PDF filename".to_string())?;
+    if !base_name.to_ascii_lowercase().ends_with(".pdf") {
+        return Err("Only .pdf files can be imported".to_string());
+    }
+    let rel_path = format!("paper/{base_name}");
+    let dest = resolve_contained_path(&project_root, &rel_path)?;
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create paper dir: {e}"))?;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(content_base64.trim())
+        .map_err(|e| format!("Invalid base64 payload: {e}"))?;
+    fs::write(&dest, bytes).map_err(|e| format!("Failed to save '{base_name}': {e}"))?;
+    Ok(dest.to_string_lossy().to_string())
 }
 
 #[tauri::command]

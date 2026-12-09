@@ -1,140 +1,888 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Athena — Research Intelligence Workbench</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      globalThis.tailwind = globalThis.tailwind || {};
+      globalThis.tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              accent: "#D97707",
+              "light-success": "#147236",
+              "light-warning": "#8C5805",
+              "light-primary": "#5E1700",
+              "light-on-primary": "#FFFFFF",
+              "light-primary-container": "#7C2D12",
+              "light-on-primary-container": "#FFFFFF",
+              "light-secondary": "#904D00",
+              "light-on-secondary": "#FFFFFF",
+              "light-secondary-container": "#FE932C",
+              "light-on-secondary-container": "#663500",
+              "light-error": "#BA1A1A",
+              "light-on-error": "#FFFFFF",
+              "light-error-container": "#FFDAD6",
+              "light-on-error-container": "#93000A",
+              "light-background": "#FAF9F7",
+              "light-on-background": "#1A1C1B",
+              "light-surface": "#FAF9F7",
+              "light-surface-container-lowest": "#FFFFFF",
+              "light-surface-container-low": "#F4F3F1",
+              "light-surface-container": "#EFEEEC",
+              "light-surface-container-high": "#E9E8E6",
+              "light-on-surface": "#1A1C1B",
+              "light-surface-variant": "#F9DCD4",
+              "light-on-surface-variant": "#55423D",
+              "light-outline": "#89726C",
+              "light-outline-variant": "#DCC1B9",
+              "dark-success": "#22C55E",
+              "dark-warning": "#F59E0B",
+              "dark-primary": "#C3C0FF",
+              "dark-on-primary": "#1D00A5",
+              "dark-primary-container": "#4F46E5",
+              "dark-on-primary-container": "#DAD7FF",
+              "dark-secondary": "#ADC6FF",
+              "dark-on-secondary": "#002E6A",
+              "dark-secondary-container": "#0566D9",
+              "dark-on-secondary-container": "#E6ECFF",
+              "dark-error": "#FFB4AB",
+              "dark-on-error": "#690005",
+              "dark-error-container": "#93000A",
+              "dark-on-error-container": "#FFDAD6",
+              "dark-background": "#111318",
+              "dark-on-background": "#E2E2E9",
+              "dark-surface": "#111318",
+              "dark-surface-container-lowest": "#0C0E13",
+              "dark-surface-container-low": "#171A21",
+              "dark-surface-container": "#1C2029",
+              "dark-surface-container-high": "#252A35",
+              "dark-on-surface": "#E2E2E9",
+              "dark-surface-variant": "#2A303C",
+              "dark-on-surface-variant": "#9CA3AF",
+              "dark-outline": "#6B7280",
+              "dark-outline-variant": "#2A303C",
+            },
+            borderRadius: {
+              sm: "4px",
+              DEFAULT: "6px",
+              md: "8px",
+              lg: "10px",
+              full: "9999px",
+            },
+            spacing: {
+              "gutter-xs": "4px",
+              "gutter-sm": "8px",
+              "gutter-md": "12px",
+              "gutter-lg": "16px",
+              "gutter-xl": "24px",
+              section: "32px",
+              "page-margin": "24px",
+            },
+            fontFamily: {
+              display: ['"Metrophobic"', "system-ui", "sans-serif"],
+              headline: ['"Metrophobic"', "system-ui", "sans-serif"],
+              title: ['"Geist"', "system-ui", "sans-serif"],
+              body: ['"Geist"', "system-ui", "sans-serif"],
+              label: ['"Geist"', "system-ui", "sans-serif"],
+              mono: ['"Geist Mono"', "ui-monospace", "monospace"],
+            },
+            fontSize: {
+              "headline-lg": ["24px", { lineHeight: "32px", letterSpacing: "-0.25px", fontWeight: "500" }],
+              "headline-md": ["18px", { lineHeight: "26px", letterSpacing: "0px", fontWeight: "500" }],
+              "title-lg": ["16px", { lineHeight: "24px", letterSpacing: "0px", fontWeight: "600" }],
+              "title-md": ["14px", { lineHeight: "20px", letterSpacing: "0px", fontWeight: "600" }],
+              "body-md": ["13px", { lineHeight: "20px", letterSpacing: "0px", fontWeight: "400" }],
+              "body-sm": ["12px", { lineHeight: "18px", letterSpacing: "0px", fontWeight: "400" }],
+              "label-lg": ["13px", { lineHeight: "18px", letterSpacing: "0px", fontWeight: "500" }],
+              "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.1px", fontWeight: "500" }],
+              "label-sm": ["12px", { lineHeight: "14px", letterSpacing: "0.2px", fontWeight: "500" }],
+              "mono-sm": ["12px", { lineHeight: "18px", letterSpacing: "0px", fontWeight: "400" }],
+            },
+          },
+        },
+      };
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600&family=Metrophobic&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body>
-    <div id="app" class="app-shell">
-      <header class="title-bar">
-        <div class="title-left">
-          <span class="brand">Athena</span>
-          <span class="muted">/</span>
-          <span id="active-project-label" class="mono">loading...</span>
-          <span id="engine-status-badge" class="pill pill-muted">connecting</span>
+  <body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-light-primary-container selection:text-light-on-primary">
+    <div class="h-screen flex flex-col bg-light-surface dark:bg-dark-surface overflow-hidden">
+      <!-- Top Workbench Title Bar -->
+      <header class="h-10 px-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="text-accent shrink-0">
+              <path d="M12 3L4 7.5V16.5L12 21L20 16.5V7.5L12 3Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+              <path d="M12 8V16M8.5 10.5L12 12.5L15.5 10.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Athena</span>
+          </div>
+          <span class="text-light-outline-variant dark:text-dark-outline-variant">/</span>
+          <span id="title-project-id" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">loading...</span>
         </div>
-        <div class="title-actions">
-          <button id="btn-new-project" class="btn btn-secondary" type="button">+ Project</button>
-          <button id="btn-ingest-pdf" class="btn btn-secondary" type="button">Ingest PDF</button>
-          <button id="btn-theme-toggle" class="btn btn-ghost" type="button">Dark Theme</button>
+
+        <div class="flex items-center gap-gutter-xs shrink-0">
+          <button
+            id="btn-quick-open"
+            type="button"
+            title="Focus Filter (Ctrl+K)"
+            class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-accent mr-gutter-sm transition-colors"
+          >
+            ⌘K Quick Open
+          </button>
+
+          <button
+            id="btn-theme-toggle"
+            type="button"
+            title="Toggle Light / Dark Theme"
+            aria-label="Toggle theme"
+            class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+          >
+            <span id="theme-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">dark_mode</span>
+          </button>
+
+          <button
+            id="toggle-sidebar-btn"
+            type="button"
+            title="Toggle Left Sidebar (Ctrl+B)"
+            aria-label="Toggle left sidebar"
+            aria-expanded="true"
+            class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dock_to_right</span>
+          </button>
+
+          <button
+            id="toggle-bottom-btn"
+            type="button"
+            title="Toggle Execution Panel (Ctrl+J)"
+            aria-label="Toggle bottom execution panel"
+            aria-expanded="true"
+            class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">bottom_panel_open</span>
+          </button>
+
+          <button
+            id="toggle-assistant-btn"
+            type="button"
+            title="Toggle AI Assistant (Ctrl+L)"
+            aria-label="Toggle right AI assistant panel"
+            aria-expanded="true"
+            class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dock_to_left</span>
+          </button>
         </div>
       </header>
 
-      <main class="workbench-grid">
-        <!-- 1. Project Explorer -->
-        <aside class="panel explorer-panel">
-          <div class="panel-header">
-            <span>Project Explorer</span>
-            <select id="project-select" class="select-input"></select>
+      <!-- Core Workbench Split Area -->
+      <div class="flex-1 flex min-w-0 min-h-0">
+        <!-- A. Left Navigation Sidebar -->
+        <aside
+          id="left-sidebar"
+          aria-label="Primary navigation"
+          class="w-60 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between p-gutter-md overflow-y-auto"
+        >
+          <div class="flex flex-col gap-gutter-md">
+            <button
+              id="btn-new-project-sidebar"
+              type="button"
+              class="w-full inline-flex items-center justify-center gap-gutter-sm h-8 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container hover:bg-light-primary dark:hover:bg-accent transition-colors"
+            >
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+              <span class="font-label text-label-lg">New Research Project</span>
+            </button>
+
+            <label class="flex flex-col gap-gutter-xs w-full">
+              <span class="sr-only">Filter projects and papers</span>
+              <div class="relative flex items-center">
+                <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2.5 pointer-events-none" aria-hidden="true">search</span>
+                <input
+                  id="sidebar-filter"
+                  type="search"
+                  placeholder="Filter projects & files..."
+                  class="w-full h-8 pl-8 pr-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant focus:border-accent focus:ring-1 focus:ring-accent font-body text-body-sm"
+                />
+              </div>
+            </label>
+
+            <nav id="sidebar-nav" class="flex flex-col gap-gutter-xs" aria-label="Workspace sections">
+              <button type="button" data-screen="home" class="sidebar-nav-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-left transition-colors">
+                <span class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span>
+                  <span class="font-label text-label-lg">Research Home</span>
+                </span>
+              </button>
+              <button type="button" data-screen="reader" class="sidebar-nav-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-left transition-colors">
+                <span class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">article</span>
+                  <span class="font-label text-label-lg">Papers</span>
+                </span>
+                <span id="nav-paper-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">0</span>
+              </button>
+              <button type="button" data-screen="research" class="sidebar-nav-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-left transition-colors">
+                <span class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">compare</span>
+                  <span class="font-label text-label-lg">Research Workspace</span>
+                </span>
+              </button>
+              <button type="button" data-screen="coding" class="sidebar-nav-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-left transition-colors">
+                <span class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">code</span>
+                  <span class="font-label text-label-lg">Coding Workspace</span>
+                </span>
+                <span id="nav-code-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">0</span>
+              </button>
+              <button type="button" data-screen="experiments" class="sidebar-nav-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-left transition-colors">
+                <span class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">science</span>
+                  <span class="font-label text-label-lg">Experiments</span>
+                </span>
+                <span id="nav-exp-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">0</span>
+              </button>
+              <button type="button" data-screen="visualization" class="sidebar-nav-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-left transition-colors">
+                <span class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">schema</span>
+                  <span class="font-label text-label-lg">Visualizations</span>
+                </span>
+                <span id="nav-viz-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">0</span>
+              </button>
+              <button type="button" data-screen="knowledge" class="sidebar-nav-btn w-full flex items-center justify-between px-gutter-sm py-1.5 rounded text-left transition-colors">
+                <span class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">hub</span>
+                  <span class="font-label text-label-lg">Knowledge Base</span>
+                </span>
+              </button>
+            </nav>
+
+            <!-- Recent Projects -->
+            <div class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs">
+              <span class="px-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Projects</span>
+              <div id="recent-projects-list" class="flex flex-col gap-gutter-xs"></div>
+            </div>
           </div>
-          <div class="filter-row">
-            <input
-              id="file-filter"
-              class="text-input"
-              type="search"
-              placeholder="Filter files (Ctrl+K)..."
-            />
+
+          <div class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
+            <button
+              id="btn-open-settings"
+              type="button"
+              class="w-full flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface text-left transition-colors"
+            >
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
+              <span class="font-label text-label-lg">Settings</span>
+            </button>
           </div>
-          <div id="file-tree" class="file-tree"></div>
         </aside>
 
-        <!-- Center Column: Paper + Code + Execution -->
-        <section class="center-column">
-          <div class="split-workspace">
-            <!-- 2. Paper Reader -->
-            <section class="panel paper-panel">
-              <div class="panel-header">
-                <span>Paper Reader</span>
-                <span id="paper-filename" class="mono muted">No PDF loaded</span>
+        <!-- Center Column: Workspace Tabs + Active Screen + Bottom Execution Panel -->
+        <div class="flex-1 flex flex-col min-w-0 min-h-0">
+          <!-- Workspace Mode Tabs -->
+          <div
+            class="h-9 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm flex items-center gap-gutter-xs overflow-x-auto shrink-0"
+            role="tablist"
+            aria-label="Workspace modes"
+          >
+            <button type="button" role="tab" data-screen="home" class="ws-tab px-gutter-md h-full flex items-center gap-gutter-xs border-b-2 shrink-0 transition-colors">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span>
+              <span class="font-label text-label-md">Research Home</span>
+            </button>
+            <button type="button" role="tab" data-screen="reader" class="ws-tab px-gutter-md h-full flex items-center gap-gutter-xs border-b-2 shrink-0 transition-colors">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span>
+              <span class="font-label text-label-md">Paper Reader</span>
+            </button>
+            <button type="button" role="tab" data-screen="research" class="ws-tab px-gutter-md h-full flex items-center gap-gutter-xs border-b-2 shrink-0 transition-colors">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">compare</span>
+              <span class="font-label text-label-md">Research Workspace</span>
+            </button>
+            <button type="button" role="tab" data-screen="coding" class="ws-tab px-gutter-md h-full flex items-center gap-gutter-xs border-b-2 shrink-0 transition-colors">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">code</span>
+              <span class="font-label text-label-md">Coding Workspace</span>
+            </button>
+            <button type="button" role="tab" data-screen="experiments" class="ws-tab px-gutter-md h-full flex items-center gap-gutter-xs border-b-2 shrink-0 transition-colors">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">science</span>
+              <span class="font-label text-label-md">Experiment Workspace</span>
+            </button>
+            <button type="button" role="tab" data-screen="visualization" class="ws-tab px-gutter-md h-full flex items-center gap-gutter-xs border-b-2 shrink-0 transition-colors">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">schema</span>
+              <span class="font-label text-label-md">Visualization</span>
+            </button>
+            <button type="button" role="tab" data-screen="knowledge" class="ws-tab px-gutter-md h-full flex items-center gap-gutter-xs border-b-2 shrink-0 transition-colors">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">hub</span>
+              <span class="font-label text-label-md">Knowledge Workspace</span>
+            </button>
+          </div>
+
+          <!-- Screen 1: Research Home -->
+          <main id="view-home" class="workspace-view flex-1 p-page-margin overflow-y-auto flex flex-col gap-section min-h-0">
+            <section class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-xs">
+                <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Research Home</h1>
+                <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Resume an active paper, inspect recent verification runs, or open a project workspace.
+                </p>
               </div>
-              <div id="paper-viewer" class="paper-viewer">
-                <div class="empty-state">
-                  Select a PDF from <code>paper/</code> or click <strong>Ingest PDF</strong>.
-                </div>
+              <div class="flex items-center gap-gutter-sm">
+                <button
+                  id="btn-new-project-home"
+                  type="button"
+                  class="inline-flex items-center justify-center gap-gutter-sm h-8 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container hover:bg-light-primary dark:hover:bg-accent transition-colors"
+                >
+                  <span class="font-label text-label-lg">New Project</span>
+                </button>
+                <button
+                  id="btn-import-paper-home"
+                  type="button"
+                  class="inline-flex items-center justify-center gap-gutter-sm h-8 px-gutter-md rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
+                >
+                  <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">upload_file</span>
+                  <span class="font-label text-label-lg">Import Paper</span>
+                </button>
               </div>
             </section>
 
-            <!-- 3. Code & Diff Editor -->
-            <section class="panel editor-panel">
-              <div class="panel-header">
-                <span id="editor-title" class="mono">Code Editor</span>
-                <div class="editor-actions">
-                  <button id="btn-tab-code" class="tab-btn active" type="button">Code</button>
-                  <button id="btn-tab-diff" class="tab-btn" type="button">Proposed Diff</button>
-                  <button id="btn-save-file" class="btn btn-primary" type="button" disabled>
-                    Save
+            <section class="flex flex-col gap-gutter-md">
+              <div class="flex items-center justify-between">
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Continue Reading</h2>
+                <span id="home-paper-count-label" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">0 open papers</span>
+              </div>
+              <div id="home-papers-grid" class="grid grid-cols-2 gap-gutter-md items-stretch"></div>
+            </section>
+
+            <div class="grid grid-cols-2 gap-gutter-lg items-start">
+              <section class="flex flex-col gap-gutter-sm">
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Recent Research Projects</h2>
+                <div id="home-projects-list" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant"></div>
+              </section>
+
+              <section class="flex flex-col gap-gutter-md">
+                <div class="flex flex-col gap-gutter-sm">
+                  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Recently Active Experiments</h2>
+                  <div id="home-executions-list" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant"></div>
+                </div>
+
+                <div class="flex flex-col gap-gutter-sm">
+                  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Workspace Files</h2>
+                  <div id="home-files-summary" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant"></div>
+                </div>
+              </section>
+            </div>
+          </main>
+
+          <!-- Screen 2: Paper Reader -->
+          <main id="view-reader" class="workspace-view hidden flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+            <div class="h-10 px-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
+              <div class="flex items-center gap-gutter-sm">
+                <button
+                  id="toggle-outline-btn"
+                  type="button"
+                  title="Toggle Document Outline"
+                  aria-expanded="true"
+                  class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
+                >
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">toc</span>
+                </button>
+                <span id="reader-paper-title" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate max-w-md">No PDF loaded</span>
+                <span id="reader-page-badge" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-gutter-sm py-0.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">0 pp</span>
+              </div>
+
+              <div class="flex items-center gap-gutter-xs">
+                <div class="relative flex items-center">
+                  <span class="material-symbols-outlined text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2 pointer-events-none" aria-hidden="true">search</span>
+                  <input
+                    id="reader-search-input"
+                    type="search"
+                    placeholder="Search paper sections..."
+                    class="w-48 h-7 pl-7 pr-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant focus:border-accent focus:ring-1 focus:ring-accent font-body text-body-sm"
+                  />
+                </div>
+                <button
+                  id="btn-reader-mode-pdf"
+                  type="button"
+                  class="px-gutter-sm h-7 rounded text-label-sm border border-accent text-accent bg-light-surface-container-low dark:bg-dark-surface-container-low"
+                >
+                  PDF View
+                </button>
+                <button
+                  id="btn-reader-mode-sections"
+                  type="button"
+                  class="px-gutter-sm h-7 rounded text-label-sm border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                >
+                  Text &amp; Citations
+                </button>
+                <button
+                  id="toggle-info-btn"
+                  type="button"
+                  title="Paper Metadata"
+                  aria-expanded="false"
+                  class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
+                >
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">info</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+              <aside
+                id="outline-panel"
+                aria-label="Document outline"
+                class="w-56 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant p-gutter-md overflow-y-auto flex flex-col gap-gutter-md"
+              >
+                <div class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-xs">
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Outline</span>
+                  <span id="outline-page-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">0 pp</span>
+                </div>
+                <nav id="outline-sections" class="flex flex-col gap-gutter-xs"></nav>
+              </aside>
+
+              <div class="flex-1 bg-light-surface-container dark:bg-dark-surface-container flex flex-col min-w-0 min-h-0 overflow-hidden">
+                <div
+                  id="paper-info-card"
+                  class="hidden mx-gutter-lg mt-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs shrink-0"
+                >
+                  <div class="flex items-start justify-between gap-gutter-md">
+                    <div>
+                      <h2 id="meta-paper-title" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface"></h2>
+                      <p id="meta-paper-authors" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"></p>
+                    </div>
+                    <span id="meta-paper-sha" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary"></span>
+                  </div>
+                </div>
+
+                <div id="pdf-iframe-wrap" class="flex-1 min-h-0 p-gutter-md">
+                  <div id="pdf-viewer-container" class="w-full h-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden flex items-center justify-center">
+                    <span class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">No PDF loaded in this project.</span>
+                  </div>
+                </div>
+
+                <div id="reader-sections-wrap" class="hidden flex-1 overflow-y-auto p-gutter-xl flex flex-col items-center gap-gutter-md"></div>
+              </div>
+            </div>
+          </main>
+
+          <!-- Screen 3: Research Workspace -->
+          <main id="view-research" class="workspace-view hidden flex-1 p-page-margin overflow-y-auto flex flex-col gap-gutter-xl min-h-0">
+            <section class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Research Investigation</h1>
+                <span id="research-source-summary" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">0 papers indexed</span>
+              </div>
+
+              <form id="research-search-form" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-sm flex-1">
+                  <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">help_outline</span>
+                  <input
+                    id="research-query-input"
+                    type="text"
+                    placeholder="Search indexed papers for equations, algorithms, or assumptions..."
+                    class="w-full bg-transparent border-0 p-0 focus:ring-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  class="shrink-0 inline-flex items-center justify-center gap-gutter-xs h-8 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container hover:bg-light-primary dark:hover:bg-accent transition-colors"
+                >
+                  <span class="font-label text-label-lg">Search Sources</span>
+                </button>
+              </form>
+            </section>
+
+            <section class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Indexed Paper Matrix</h2>
+                <button id="btn-import-paper-research" type="button" class="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">
+                  + Import Paper
+                </button>
+              </div>
+              <div id="research-matrix-wrap" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden"></div>
+            </section>
+
+            <section class="flex flex-col gap-gutter-sm">
+              <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Retrieved Evidence Excerpts</h2>
+              <div id="research-results-list" class="flex flex-col gap-gutter-sm"></div>
+            </section>
+          </main>
+
+          <!-- Screen 4: Coding Workspace -->
+          <main id="view-coding" class="workspace-view hidden flex-1 flex min-w-0 min-h-0 overflow-hidden">
+            <aside
+              aria-label="Project file explorer"
+              class="w-56 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant p-gutter-md overflow-y-auto flex flex-col gap-gutter-md"
+            >
+              <div class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Files</span>
+                <span id="coding-file-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">0</span>
+              </div>
+              <div id="coding-file-tree" class="flex flex-col gap-gutter-xs"></div>
+            </aside>
+
+            <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden">
+              <div class="h-9 px-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
+                <div class="flex items-center gap-gutter-xs h-full min-w-0">
+                  <span id="coding-active-file" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate">No file selected</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs shrink-0">
+                  <button
+                    id="btn-editor-code"
+                    type="button"
+                    class="h-7 px-gutter-sm rounded text-label-sm border border-accent text-accent bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest"
+                  >
+                    Code
+                  </button>
+                  <button
+                    id="btn-editor-diff"
+                    type="button"
+                    class="h-7 px-gutter-sm rounded text-label-sm border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  >
+                    Proposed Diff
+                  </button>
+                  <button
+                    id="btn-save-file"
+                    type="button"
+                    disabled
+                    class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container disabled:opacity-45"
+                  >
+                    <span class="font-label text-label-sm">Save</span>
+                  </button>
+                  <button
+                    id="btn-run-tests"
+                    type="button"
+                    class="inline-flex items-center justify-center gap-gutter-xs h-7 px-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+                  >
+                    <span class="material-symbols-outlined text-label-lg text-light-primary dark:text-dark-primary" aria-hidden="true">play_arrow</span>
+                    <span class="font-label text-label-sm">Run Tests</span>
                   </button>
                 </div>
               </div>
+
+              <!-- Explicit Human Approval Banner -->
+              <div
+                id="coding-approval-banner"
+                class="hidden px-gutter-md py-gutter-sm bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm shrink-0"
+              >
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-title-md text-light-warning dark:text-dark-warning" aria-hidden="true">pending_actions</span>
+                  <div class="flex flex-col">
+                    <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Proposed Change · Approval Required</span>
+                    <span id="coding-approval-summary" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"></span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <button
+                    id="btn-banner-approve"
+                    type="button"
+                    class="inline-flex items-center justify-center h-8 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container hover:bg-light-primary dark:hover:bg-accent transition-colors"
+                  >
+                    <span class="font-label text-label-lg">Approve &amp; Apply</span>
+                  </button>
+                  <button
+                    id="btn-banner-reject"
+                    type="button"
+                    class="inline-flex items-center justify-center h-8 px-gutter-md rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
+                  >
+                    <span class="font-label text-label-lg">Reject</span>
+                  </button>
+                </div>
+              </div>
+
               <textarea
                 id="code-textarea"
-                class="code-editor"
                 spellcheck="false"
-                placeholder="Open a file from the Project Explorer..."
+                placeholder="Select a file from the left explorer to view or edit..."
+                class="flex-1 w-full p-gutter-md border-0 focus:ring-0 resize-none bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-mono text-mono-sm leading-relaxed"
               ></textarea>
-              <pre id="diff-preview" class="diff-preview hidden"></pre>
-            </section>
-          </div>
-
-          <!-- 4. Execution & Verification Panel -->
-          <section class="panel execution-panel">
-            <div class="panel-header">
-              <span>Verification &amp; Execution</span>
-              <span id="execution-badge" class="pill pill-muted">IDLE</span>
+              <div id="diff-preview" class="hidden flex-1 p-gutter-md overflow-y-auto font-mono text-mono-sm leading-relaxed"></div>
             </div>
-            <div class="execution-body">
-              <pre id="execution-logs" class="execution-logs"></pre>
-              <div id="artifact-preview" class="artifact-preview">
-                <span class="muted">Plots &amp; verification artifacts appear here.</span>
+          </main>
+
+          <!-- Screen 5: Experiment Workspace -->
+          <main id="view-experiments" class="workspace-view hidden flex-1 p-page-margin overflow-y-auto flex flex-col gap-gutter-xl min-h-0">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <div>
+                <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Experiment &amp; Verification Runs</h1>
+                <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Immutable sandbox evidence bundles recorded in <span class="font-mono text-mono-sm">outputs/evidence.sqlite</span>.
+                </p>
+              </div>
+              <button
+                id="btn-refresh-experiments"
+                type="button"
+                class="inline-flex items-center justify-center gap-gutter-xs h-8 px-gutter-md rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              >
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">refresh</span>
+                <span class="font-label text-label-lg">Refresh</span>
+              </button>
+            </div>
+            <div id="experiments-list" class="flex flex-col gap-gutter-md"></div>
+          </main>
+
+          <!-- Screen 6: Visualization -->
+          <main id="view-visualization" class="workspace-view hidden flex-1 p-page-margin overflow-y-auto flex flex-col gap-gutter-lg min-h-0">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h1 id="viz-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Plots &amp; Architecture Visualizations</h1>
+                <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Rendered PNG/SVG artifacts and paper-derived computational views for the active project.
+                </p>
               </div>
             </div>
-          </section>
-        </section>
 
-        <!-- 5. AI Assistant & Approval Cards -->
-        <aside class="panel assistant-panel">
-          <div class="panel-header">
-            <span>AI Assistant</span>
-            <span id="thread-label" class="mono muted">new thread</span>
-          </div>
-          <div id="chat-messages" class="chat-messages"></div>
+            <div class="grid grid-cols-3 gap-gutter-lg items-stretch">
+              <div id="viz-canvas-card" class="col-span-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <div class="flex items-center justify-between">
+                  <span id="viz-active-filename" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">No artifact selected</span>
+                </div>
+                <div id="viz-canvas" class="min-h-[280px] flex items-center justify-center bg-light-surface-container-low dark:bg-dark-surface-container-low rounded border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md"></div>
+              </div>
 
-          <div id="interrupt-card" class="interrupt-card hidden">
-            <div class="interrupt-title" id="interrupt-title">Approval Required</div>
-            <pre id="interrupt-details" class="interrupt-details"></pre>
-            <div id="interrupt-answer-row" class="hidden">
-              <input
-                id="interrupt-answer-input"
-                class="text-input"
-                type="text"
-                placeholder="Type your answer..."
-              />
+              <div class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Generated Artifacts</h2>
+                <div id="viz-artifacts-list" class="flex flex-col gap-gutter-sm"></div>
+              </div>
             </div>
-            <div class="interrupt-actions">
-              <button id="btn-approve" class="btn btn-primary" type="button">Approve &amp; Run</button>
-              <button id="btn-reject" class="btn btn-danger" type="button">Reject</button>
-              <button id="btn-submit-answer" class="btn btn-primary hidden" type="button">
+          </main>
+
+          <!-- Screen 7: Knowledge Workspace -->
+          <main id="view-knowledge" class="workspace-view hidden flex-1 flex min-w-0 min-h-0 overflow-hidden">
+            <aside
+              aria-label="Indexed sections and concepts"
+              class="w-60 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant p-gutter-md overflow-y-auto flex flex-col gap-gutter-md"
+            >
+              <div class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Sections &amp; Concepts</span>
+                <span id="knowledge-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">0</span>
+              </div>
+              <div id="knowledge-concepts-list" class="flex flex-col gap-gutter-xs"></div>
+            </aside>
+
+            <div class="flex-1 p-page-margin overflow-y-auto flex flex-col gap-gutter-xl">
+              <div class="flex items-start justify-between gap-gutter-md">
+                <div class="flex flex-col gap-gutter-xs min-w-0">
+                  <span id="knowledge-source-badge" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">Knowledge Base</span>
+                  <h1 id="knowledge-concept-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Select a section or concept</h1>
+                </div>
+              </div>
+
+              <section class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Extracted Content</h2>
+                <p id="knowledge-concept-body" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-wrap"></p>
+              </section>
+
+              <section class="grid grid-cols-2 gap-gutter-lg">
+                <div class="flex flex-col gap-gutter-sm">
+                  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Linked Papers &amp; Pages</h2>
+                  <div id="knowledge-linked-papers" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant"></div>
+                </div>
+                <div class="flex flex-col gap-gutter-sm">
+                  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Implementations &amp; Verification</h2>
+                  <div id="knowledge-linked-code" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant"></div>
+                </div>
+              </section>
+            </div>
+          </main>
+
+          <!-- D. Bottom Execution Panel -->
+          <section
+            id="bottom-panel"
+            aria-label="Execution and verification panel"
+            class="h-44 shrink-0 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col"
+          >
+            <div class="h-8 px-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md h-full overflow-x-auto" role="tablist" aria-label="Execution views">
+                <button type="button" role="tab" data-bottom-tab="terminal" class="bottom-tab shrink-0 h-full font-label text-label-md border-b-2">Terminal</button>
+                <button type="button" role="tab" data-bottom-tab="logs" class="bottom-tab shrink-0 h-full font-label text-label-md border-b-2">Execution Logs</button>
+                <button type="button" role="tab" data-bottom-tab="tests" class="bottom-tab shrink-0 h-full font-label text-label-md border-b-2">Test Results</button>
+                <button type="button" role="tab" data-bottom-tab="experiments" class="bottom-tab shrink-0 h-full font-label text-label-md border-b-2">Experiments</button>
+                <button type="button" role="tab" data-bottom-tab="artifacts" class="bottom-tab shrink-0 h-full font-label text-label-md border-b-2">Artifacts</button>
+                <button type="button" role="tab" data-bottom-tab="activity" class="bottom-tab shrink-0 h-full font-label text-label-md border-b-2">Agent Activity</button>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <span id="bottom-status-text" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">IDLE</span>
+              </div>
+            </div>
+
+            <div id="bottom-panel-content" class="flex-1 p-gutter-md overflow-y-auto font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface leading-relaxed whitespace-pre-wrap"></div>
+          </section>
+        </div>
+
+        <!-- C. Right AI Assistant Panel -->
+        <aside
+          id="right-assistant"
+          aria-label="Athena AI Assistant"
+          class="w-80 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between min-h-0"
+        >
+          <div class="p-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm shrink-0">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-accent" aria-hidden="true">auto_awesome</span>
+                <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Athena Assistant</span>
+              </div>
+              <button
+                id="btn-new-thread"
+                type="button"
+                title="New conversation"
+                aria-label="New conversation"
+                class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
+              >
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_comment</span>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-gutter-xs">
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant max-w-full">
+                <span class="material-symbols-outlined text-label-lg text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">description</span>
+                <span id="assistant-context-label" class="font-label text-label-sm truncate">Context: No paper loaded</span>
+              </span>
+            </div>
+          </div>
+
+          <div id="assistant-thread" class="flex-1 p-gutter-md overflow-y-auto flex flex-col gap-gutter-lg min-h-0">
+            <div id="assistant-activity-line" class="flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span class="material-symbols-outlined text-label-lg text-accent" aria-hidden="true">search_check</span>
+              <span id="assistant-activity-text" class="font-mono text-mono-sm truncate">Engine ready</span>
+            </div>
+            <div id="chat-messages" class="flex flex-col gap-gutter-md"></div>
+          </div>
+
+          <!-- Inline Interrupt Card (Approval or Comprehension Question) -->
+          <div id="interrupt-card" class="hidden mx-gutter-md mb-gutter-sm p-gutter-sm rounded-md border border-accent bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest flex flex-col gap-gutter-sm shrink-0">
+            <div id="interrupt-title" class="font-label text-label-md text-accent">Approval Required</div>
+            <pre id="interrupt-details" class="max-h-28 overflow-auto font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-wrap"></pre>
+            <input
+              id="interrupt-answer-input"
+              type="text"
+              placeholder="Type your answer..."
+              class="hidden w-full h-8 px-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
+            />
+            <div class="flex items-center gap-gutter-xs">
+              <button id="btn-approve" type="button" class="h-7 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-sm">
+                Approve &amp; Apply
+              </button>
+              <button id="btn-reject" type="button" class="h-7 px-gutter-md rounded bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">
+                Reject
+              </button>
+              <button id="btn-submit-answer" type="button" class="hidden h-7 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-sm">
                 Submit Answer
               </button>
             </div>
           </div>
 
-          <form id="prompt-form" class="prompt-form">
+          <!-- Assistant Composer -->
+          <form id="prompt-form" class="p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest flex flex-col gap-gutter-sm shrink-0">
+            <div id="composer-chip-row" class="hidden flex items-center gap-gutter-xs">
+              <span class="inline-flex items-center gap-gutter-xs pl-gutter-sm pr-gutter-xs py-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant">
+                <span id="composer-file-chip" class="font-label text-label-sm"></span>
+              </span>
+            </div>
+
             <textarea
               id="prompt-input"
-              class="prompt-input"
-              rows="3"
-              placeholder="Ask about the paper, learn a concept, or implement &amp; verify..."
+              rows="2"
+              placeholder="Ask about this paper, equation, or code..."
+              class="w-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant focus:border-accent focus:ring-1 focus:ring-accent rounded p-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant resize-none"
             ></textarea>
-            <div class="prompt-actions">
-              <button id="btn-new-thread" class="btn btn-ghost" type="button">New Thread</button>
-              <button id="btn-send" class="btn btn-primary" type="submit">Send</button>
+
+            <div class="flex items-center justify-between">
+              <button
+                id="btn-attach-paper"
+                type="button"
+                title="Import Paper PDF"
+                aria-label="Import paper PDF"
+                class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              >
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">attach_file</span>
+              </button>
+              <button
+                id="btn-send"
+                type="submit"
+                class="inline-flex items-center justify-center gap-gutter-xs h-8 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container hover:bg-light-primary dark:hover:bg-accent transition-colors disabled:opacity-45"
+              >
+                <span class="font-label text-label-lg">Send</span>
+              </button>
             </div>
           </form>
         </aside>
-      </main>
+      </div>
+
+      <!-- E. Compact Status Bar -->
+      <footer class="h-7 px-gutter-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <span id="status-project" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Project: -</span>
+          <span class="text-light-outline-variant dark:text-dark-outline-variant">·</span>
+          <span id="status-paper" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Paper: none</span>
+          <span class="text-light-outline-variant dark:text-dark-outline-variant">·</span>
+          <span id="status-file" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">File: none</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <span id="status-model" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Model: -</span>
+          <span class="text-light-outline-variant dark:text-dark-outline-variant">·</span>
+          <span id="status-agent" class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-light-success dark:text-dark-success">
+            <span id="status-agent-dot" class="w-1.5 h-1.5 rounded-full bg-light-success dark:bg-dark-success" aria-hidden="true"></span>
+            <span id="status-agent-text">Agent: Connecting</span>
+          </span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Modal: New Research Project -->
+    <div id="modal-new-project" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <form id="form-new-project" class="w-full max-w-md rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-lg">
+        <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">New Research Project</h2>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md">Project ID (slug)</span>
+          <input id="input-new-project-id" type="text" required placeholder="e.g. sparse-attention-bench" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-1.5 font-mono text-mono-sm" />
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md">Display Name</span>
+          <input id="input-new-project-name" type="text" placeholder="Optional title" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-1.5 text-body-md" />
+        </label>
+        <div class="flex justify-end gap-gutter-sm">
+          <button type="button" data-close-modal="modal-new-project" class="h-8 px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-md">Cancel</button>
+          <button type="submit" class="h-8 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container text-label-md">Create Project</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Modal: Import Paper PDF -->
+    <div id="modal-import-paper" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <form id="form-import-paper" class="w-full max-w-md rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-lg">
+        <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Import Research Paper (PDF)</h2>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md">Choose PDF file</span>
+          <input id="input-pdf-file" type="file" accept=".pdf,application/pdf" class="text-body-sm" />
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md">Or paste local PDF path</span>
+          <input id="input-pdf-path" type="text" placeholder="/path/to/paper.pdf" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-1.5 font-mono text-mono-sm" />
+        </label>
+        <div class="flex justify-end gap-gutter-sm">
+          <button type="button" data-close-modal="modal-import-paper" class="h-8 px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-md">Cancel</button>
+          <button type="submit" class="h-8 px-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container text-label-md">Ingest Paper</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Modal: Settings -->
+    <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <div class="w-full max-w-lg rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-lg">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Athena Engine &amp; Workbench Settings</h2>
+          <button type="button" data-close-modal="modal-settings" class="h-7 px-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-sm">Close</button>
+        </div>
+        <pre id="settings-details" class="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm whitespace-pre-wrap"></pre>
+      </div>
     </div>
 
     <script src="main.js"></script>

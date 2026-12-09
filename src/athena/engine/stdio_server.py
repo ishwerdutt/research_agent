@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from athena.core.events import AthenaEvent
 from athena.core.harness.errors import AthenaError
 from athena.desktop.services.agent_service import AgentService
+from athena.memory import EvidenceStore
 from athena.engine.protocol import (
     ENGINE_PROTOCOL_VERSION,
     EngineError,
@@ -52,6 +53,8 @@ class EngineServer:
             if self._emit_ready:
                 ready = EngineReadyFrame(
                     workspace_base_dir=str(self._service.workspace_manager.base_dir),
+                    model_name=self._service.config.model_name,
+                    api_mode=self._service.config.api_mode,
                 )
                 self._write_frame(ready.model_dump(mode="json"))
 
@@ -185,7 +188,11 @@ class EngineServer:
         method = req.method
 
         if method == "ping":
-            return {"version": ENGINE_PROTOCOL_VERSION}, False
+            return {
+                "version": ENGINE_PROTOCOL_VERSION,
+                "model_name": self._service.config.model_name,
+                "api_mode": self._service.config.api_mode,
+            }, False
 
         if method == "shutdown":
             return {"shutting_down": True}, True
@@ -220,6 +227,32 @@ class EngineServer:
                 document_id=params.get("document_id"),
             )
             return {"paper": serialize_paper(paper)}, False
+
+        if method == "list_papers":
+            project_id = _require_str(params, "project_id")
+            project = self._service.load_project(project_id)
+            index = self._service.get_paper_index(project)
+            return {"papers": [serialize_paper(p) for p in index.list_papers()]}, False
+
+        if method == "search_papers":
+            project_id = _require_str(params, "project_id")
+            query = _require_str(params, "query")
+            top_k = int(params.get("top_k", 6))
+            project = self._service.load_project(project_id)
+            index = self._service.get_paper_index(project)
+            refs = index.search(query, top_k=top_k) if index.list_papers() else []
+            return {"citations": [r.model_dump(mode="json") for r in refs]}, False
+
+        if method == "list_executions":
+            project_id = _require_str(params, "project_id")
+            limit = int(params.get("limit", 30))
+            project = self._service.load_project(project_id)
+            db_path = project.outputs_dir / "evidence.sqlite"
+            if not db_path.is_file():
+                return {"executions": []}, False
+            store = EvidenceStore(db_path)
+            records = store.list_executions(project_id=project.project_id, limit=limit)
+            return {"executions": [r.model_dump(mode="json") for r in records]}, False
 
         if method == "start_task":
             project_id = _require_str(params, "project_id")
