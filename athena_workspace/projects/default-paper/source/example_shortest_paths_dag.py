@@ -1,7 +1,11 @@
-"""Demonstrate shortest paths in a weighted directed acyclic graph."""
+"""Demonstrate shortest paths in a weighted directed acyclic graph.
+
+Run from the repository root with ``python source/example_shortest_paths_dag.py``.
+"""
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 
@@ -67,23 +71,61 @@ def _draw_graph(distances: dict[str, float], output_path: Path) -> None:
 
     for node, (x, y) in POSITIONS.items():
         ax.scatter(x, y, s=900, color="#d9eaf7", edgecolors="#2b6f9c", zorder=2)
-        ax.text(x, y, f"{node}\nd={distances[node]}", ha="center", va="center", zorder=3)
+        distance = distances[node]
+        label = "∞" if math.isinf(distance) else f"{distance:g}"
+        ax.text(x, y, f"{node}\nd={label}", ha="center", va="center", zorder=3)
 
-    ax.set_title(f"Shortest paths from {SOURCE}")
-    ax.set_xlim(-0.5, 3.8)
-    ax.set_ylim(-1.7, 1.7)
+    ax.set_title(f"Shortest distances from {SOURCE} (edge weights shown)")
+    ax.set_xlim(-0.55, 3.8)
+    ax.set_ylim(-1.65, 1.65)
     ax.axis("off")
     fig.tight_layout()
-    fig.savefig(output_path, format="png", dpi=150, bbox_inches="tight")
+    fig.savefig(output_path, dpi=160, bbox_inches="tight")
     plt.close(fig)
 
 
-def main() -> None:
-    """Compute and print distances, then save the example visualization."""
+def _print_processing_trace() -> None:
+    """Show Kahn topological processing and the algorithm's relaxations."""
+    indegree = {node: 0 for node in GRAPH}
+    for neighbors in GRAPH.values():
+        for neighbor in neighbors:
+            indegree[neighbor] += 1
+
+    # Keep the demonstration order stable and easy to follow.
+    ready = [node for node in GRAPH if indegree[node] == 0]
+    distances = {node: math.inf for node in GRAPH}
+    distances[SOURCE] = 0
+    print("Topological processing and distance updates:")
+    while ready:
+        node = ready.pop(0)
+        print(f"  Process {node}: distance = {distances[node]:g}")
+        for neighbor, weight in GRAPH[node].items():
+            old_distance = distances[neighbor]
+            candidate = distances[node] + weight
+            if candidate < old_distance:
+                distances[neighbor] = candidate
+                old_text = "∞" if math.isinf(old_distance) else f"{old_distance:g}"
+                print(
+                    f"    Update {neighbor}: {old_text} -> {candidate:g} "
+                    f"via {node} (edge weight {weight})"
+                )
+            indegree[neighbor] -= 1
+            if indegree[neighbor] == 0:
+                ready.append(neighbor)
+
+
+def main() -> dict[str, float]:
+    """Run the example, print its results, and save its graph visualization."""
+    print("Weighted directed acyclic graph (node: outgoing neighbor, weight):")
+    for node, neighbors in GRAPH.items():
+        print(f"  {node}: {neighbors}")
+
+    _print_processing_trace()
     distances = shortest_paths_dag(GRAPH, SOURCE)
-    print(f"Shortest distances from {SOURCE}:")
+    print(f"\nFinal shortest distances from {SOURCE}:")
     for node in GRAPH:
-        print(f"  {node}: {distances[node]}")
+        print(f"  {node}: {distances[node]:g}")
+    print("Each value is the minimum total edge weight from the source.")
 
     output_path = (
         Path(os.environ.get("ATHENA_WORKSPACE", "."))
@@ -92,7 +134,8 @@ def main() -> None:
         / "dag_shortest_paths.png"
     )
     _draw_graph(distances, output_path)
-    print(f"Saved plot to {output_path}")
+    print(f"\nGraph visualization saved to: {output_path}")
+    return distances
 
 
 if __name__ == "__main__":

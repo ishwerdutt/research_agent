@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Athena — Research Intelligence Workbench</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="title-bar">
+        <div class="title-left">
+          <span class="brand">Athena</span>
+          <span class="muted">/</span>
+          <span id="active-project-label" class="mono">loading...</span>
+          <span id="engine-status-badge" class="pill pill-muted">connecting</span>
+        </div>
+        <div class="title-actions">
+          <button id="btn-new-project" class="btn btn-secondary" type="button">+ Project</button>
+          <button id="btn-ingest-pdf" class="btn btn-secondary" type="button">Ingest PDF</button>
+          <button id="btn-theme-toggle" class="btn btn-ghost" type="button">Dark Theme</button>
+        </div>
+      </header>
+
+      <main class="workbench-grid">
+        <!-- 1. Project Explorer -->
+        <aside class="panel explorer-panel">
+          <div class="panel-header">
+            <span>Project Explorer</span>
+            <select id="project-select" class="select-input"></select>
+          </div>
+          <div class="filter-row">
+            <input
+              id="file-filter"
+              class="text-input"
+              type="search"
+              placeholder="Filter files (Ctrl+K)..."
+            />
+          </div>
+          <div id="file-tree" class="file-tree"></div>
+        </aside>
+
+        <!-- Center Column: Paper + Code + Execution -->
+        <section class="center-column">
+          <div class="split-workspace">
+            <!-- 2. Paper Reader -->
+            <section class="panel paper-panel">
+              <div class="panel-header">
+                <span>Paper Reader</span>
+                <span id="paper-filename" class="mono muted">No PDF loaded</span>
+              </div>
+              <div id="paper-viewer" class="paper-viewer">
+                <div class="empty-state">
+                  Select a PDF from <code>paper/</code> or click <strong>Ingest PDF</strong>.
+                </div>
+              </div>
+            </section>
+
+            <!-- 3. Code & Diff Editor -->
+            <section class="panel editor-panel">
+              <div class="panel-header">
+                <span id="editor-title" class="mono">Code Editor</span>
+                <div class="editor-actions">
+                  <button id="btn-tab-code" class="tab-btn active" type="button">Code</button>
+                  <button id="btn-tab-diff" class="tab-btn" type="button">Proposed Diff</button>
+                  <button id="btn-save-file" class="btn btn-primary" type="button" disabled>
+                    Save
+                  </button>
+                </div>
+              </div>
+              <textarea
+                id="code-textarea"
+                class="code-editor"
+                spellcheck="false"
+                placeholder="Open a file from the Project Explorer..."
+              ></textarea>
+              <pre id="diff-preview" class="diff-preview hidden"></pre>
+            </section>
+          </div>
+
+          <!-- 4. Execution & Verification Panel -->
+          <section class="panel execution-panel">
+            <div class="panel-header">
+              <span>Verification &amp; Execution</span>
+              <span id="execution-badge" class="pill pill-muted">IDLE</span>
+            </div>
+            <div class="execution-body">
+              <pre id="execution-logs" class="execution-logs"></pre>
+              <div id="artifact-preview" class="artifact-preview">
+                <span class="muted">Plots &amp; verification artifacts appear here.</span>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <!-- 5. AI Assistant & Approval Cards -->
+        <aside class="panel assistant-panel">
+          <div class="panel-header">
+            <span>AI Assistant</span>
+            <span id="thread-label" class="mono muted">new thread</span>
+          </div>
+          <div id="chat-messages" class="chat-messages"></div>
+
+          <div id="interrupt-card" class="interrupt-card hidden">
+            <div class="interrupt-title" id="interrupt-title">Approval Required</div>
+            <pre id="interrupt-details" class="interrupt-details"></pre>
+            <div id="interrupt-answer-row" class="hidden">
+              <input
+                id="interrupt-answer-input"
+                class="text-input"
+                type="text"
+                placeholder="Type your answer..."
+              />
+            </div>
+            <div class="interrupt-actions">
+              <button id="btn-approve" class="btn btn-primary" type="button">Approve &amp; Run</button>
+              <button id="btn-reject" class="btn btn-danger" type="button">Reject</button>
+              <button id="btn-submit-answer" class="btn btn-primary hidden" type="button">
+                Submit Answer
+              </button>
+            </div>
+          </div>
+
+          <form id="prompt-form" class="prompt-form">
+            <textarea
+              id="prompt-input"
+              class="prompt-input"
+              rows="3"
+              placeholder="Ask about the paper, learn a concept, or implement &amp; verify..."
+            ></textarea>
+            <div class="prompt-actions">
+              <button id="btn-new-thread" class="btn btn-ghost" type="button">New Thread</button>
+              <button id="btn-send" class="btn btn-primary" type="submit">Send</button>
+            </div>
+          </form>
+        </aside>
+      </main>
+    </div>
+
+    <script src="main.js"></script>
+  </body>
+</html>

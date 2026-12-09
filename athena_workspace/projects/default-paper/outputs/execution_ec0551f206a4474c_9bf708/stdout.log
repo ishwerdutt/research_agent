@@ -1,0 +1,42 @@
+============================= test session starts ==============================
+platform linux -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0
+cachedir: /tmp/.pytest_cache
+rootdir: /workspace
+plugins: anyio-4.16.0, langsmith-0.16.10
+collected 1 item
+
+tests/test_example_shortest_paths_dag.py .                               [100%]
+
+==================================== PASSES ====================================
+-------- generated xml file: /workspace/outputs/_junit_ccc085b5d58b.xml --------
+============================== 1 passed in 3.14s ===============================
+
+In /venv/lib/python3.15/site-packages/__editable__.athena-0.1.0.pth: /home/carpenter/Desktop/dev/athena/src does not exist; skipping sys.path append
+
+--- Script Output (source/example_shortest_paths_dag.py) ---
+Weighted directed acyclic graph (node: outgoing neighbor, weight):
+  A: {'B': 3, 'C': 6}
+  B: {'C': 3, 'D': 5}
+  C: {'D': 2, 'E': 1}
+  D: {'E': 2}
+  E: {}
+Topological processing and distance updates:
+  Process A: distance = 0
+    Update B: ∞ -> 3 via A (edge weight 3)
+    Update C: ∞ -> 6 via A (edge weight 6)
+  Process B: distance = 3
+    Update D: ∞ -> 8 via B (edge weight 5)
+  Process C: distance = 6
+    Update E: ∞ -> 7 via C (edge weight 1)
+  Process D: distance = 8
+  Process E: distance = 7
+
+Final shortest distances from A:
+  A: 0
+  B: 3
+  C: 6
+  D: 8
+  E: 7
+Each value is the minimum total edge weight from the source.
+
+Graph visualization saved to: /workspace/outputs/plots/dag_shortest_paths.png

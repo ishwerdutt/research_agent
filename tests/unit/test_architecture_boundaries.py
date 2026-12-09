@@ -21,6 +21,7 @@ def test_non_ui_packages_never_import_pyside6() -> None:
         "import athena.memory\n"
         "import athena.visualization\n"
         "import athena.desktop.services\n"
+        "import athena.engine\n"
         "assert not any(m.startswith('PySide6') for m in sys.modules), "
         "'PySide6 imported by non-UI module!'\n"
     )

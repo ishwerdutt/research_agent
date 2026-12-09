@@ -1,0 +1,95 @@
+{
+  "execution_id": "ec0551f206a4474c_9bf708",
+  "project_id": "default-paper",
+  "command": [
+    "pytest"
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "duration_seconds": 0.0,
+  "evidence_dir": "outputs/execution_ec0551f206a4474c_9bf708",
+  "execution_json_path": "outputs/execution_ec0551f206a4474c_9bf708/execution.json",
+  "stdout_log_path": "outputs/execution_ec0551f206a4474c_9bf708/stdout.log",
+  "stderr_log_path": "outputs/execution_ec0551f206a4474c_9bf708/stderr.log",
+  "artifacts": [
+    {
+      "path": "outputs/execution_ec0551f206a4474c_9bf708/artifacts/checkpoints.sqlite",
+      "size_bytes": 7630848,
+      "sha256": "562a323e7869197a3677c468bf9a4dded5cee34e7984dc71c2deba12df25c3ca",
+      "artifact_type": "file"
+    },
+    {
+      "path": "outputs/execution_ec0551f206a4474c_9bf708/artifacts/checkpoints.sqlite-shm",
+      "size_bytes": 32768,
+      "sha256": "fe3744aa9dff244d7ef05c5a9a5adda5bcc2f230e197446fff97d95652ab460e",
+      "artifact_type": "file"
+    },
+    {
+      "path": "outputs/execution_ec0551f206a4474c_9bf708/artifacts/checkpoints.sqlite-wal",
+      "size_bytes": 914672,
+      "sha256": "4d0cf7ed18089d5b14c20a859e5ddfad60b88e9e93f7747a301e6677f67c6869",
+      "artifact_type": "file"
+    },
+    {
+      "path": "outputs/execution_ec0551f206a4474c_9bf708/artifacts/evidence.sqlite",
+      "size_bytes": 12288,
+      "sha256": "3cd1220081b45c48451177ddd9efb3fab8115f58b62d138ab80bccea699cc8cb",
+      "artifact_type": "file"
+    },
+    {
+      "path": "outputs/execution_ec0551f206a4474c_9bf708/artifacts/dag_shortest_paths.png",
+      "size_bytes": 62421,
+      "sha256": "1fc9252d7203963500ddbb3a86179a112035d23009f2edf12a472aa13e2c7681",
+      "artifact_type": "plot"
+    }
+  ],
+  "verification": {
+    "execution_id": "ec0551f206a4474c_9bf708",
+    "success": true,
+    "total": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "errors": 0,
+    "exit_code": 0,
+    "timed_out": false,
+    "duration_seconds": 0.0,
+    "artifacts": [
+      {
+        "path": "outputs/checkpoints.sqlite",
+        "size_bytes": 7630848,
+        "sha256": "562a323e7869197a3677c468bf9a4dded5cee34e7984dc71c2deba12df25c3ca",
+        "artifact_type": "file"
+      },
+      {
+        "path": "outputs/checkpoints.sqlite-shm",
+        "size_bytes": 32768,
+        "sha256": "fe3744aa9dff244d7ef05c5a9a5adda5bcc2f230e197446fff97d95652ab460e",
+        "artifact_type": "file"
+      },
+      {
+        "path": "outputs/checkpoints.sqlite-wal",
+        "size_bytes": 914672,
+        "sha256": "4d0cf7ed18089d5b14c20a859e5ddfad60b88e9e93f7747a301e6677f67c6869",
+        "artifact_type": "file"
+      },
+      {
+        "path": "outputs/evidence.sqlite",
+        "size_bytes": 12288,
+        "sha256": "3cd1220081b45c48451177ddd9efb3fab8115f58b62d138ab80bccea699cc8cb",
+        "artifact_type": "file"
+      },
+      {
+        "path": "outputs/plots/dag_shortest_paths.png",
+        "size_bytes": 62421,
+        "sha256": "1fc9252d7203963500ddbb3a86179a112035d23009f2edf12a472aa13e2c7681",
+        "artifact_type": "plot"
+      }
+    ],
+    "test_cases": [],
+    "verified_claims": [],
+    "unverified_claims": [],
+    "summary": "Verified: 1/1 tests passed in 0.00s."
+  },
+  "created_at": "2026-12-09T07:20:43.985500Z"
+}

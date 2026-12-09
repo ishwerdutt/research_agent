@@ -1,0 +1,25 @@
+[package]
+name = "athena-desktop"
+version = "0.1.0"
+description = "Athena — Research Intelligence Workbench (Tauri v2 Rust Shell)"
+authors = ["Athena"]
+edition = "2021"
+
+[lib]
+name = "athena_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
