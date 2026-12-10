@@ -1,0 +1,85 @@
+{
+  "papers": [
+    {
+      "document_id": "paper_bm25",
+      "title": "The Probabilistic Relevance Framework: BM25 and Beyond",
+      "pages": [
+        "The Probabilistic Relevance Framework: BM25 and Beyond\n1 Introduction\nBM25 is a sparse lexical ranking function widely used in information retrieval. We evaluate BM25 on TREC."
+      ],
+      "expected_entities": [
+        ["Method", "BM25"],
+        ["Benchmark", "TREC"]
+      ],
+      "expected_relationships": [
+        ["BM25", "EVALUATES_ON", "TREC"]
+      ],
+      "expected_citations": []
+    },
+    {
+      "document_id": "paper_dpr",
+      "title": "Dense Passage Retrieval for Open-Domain Question Answering",
+      "pages": [
+        "Dense Passage Retrieval for Open-Domain Question Answering\n1 Methods\nDense Passage Retrieval (DPR) uses a dual-encoder with FAISS for sub-linear MIPS search. DPR outperforms BM25 [1] on Natural Questions.\n\nReferences\n[1] Robertson and Zaragoza. The Probabilistic Relevance Framework: BM25 and Beyond. 2009."
+      ],
+      "expected_entities": [
+        ["Method", "Dense Passage Retrieval"],
+        ["Technology", "FAISS"],
+        ["Method", "BM25"],
+        ["Benchmark", "Natural Questions"]
+      ],
+      "expected_relationships": [
+        ["Dense Passage Retrieval", "USES_METHOD", "FAISS"],
+        ["Dense Passage Retrieval", "COMPARES_WITH", "BM25"],
+        ["Dense Passage Retrieval", "EVALUATES_ON", "Natural Questions"]
+      ],
+      "expected_citations": [
+        ["The Probabilistic Relevance Framework: BM25 and Beyond", "Comparison"]
+      ]
+    },
+    {
+      "document_id": "paper_rag",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "pages": [
+        "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks\n1 Architecture\nRetrieval-Augmented Generation (RAG) builds upon Dense Passage Retrieval [1] and uses FAISS for dense lookup. We evaluate RAG on Natural Questions.\n\nReferences\n[1] Karpukhin et al. Dense Passage Retrieval for Open-Domain Question Answering. 2020."
+      ],
+      "expected_entities": [
+        ["Concept", "Retrieval-Augmented Generation"],
+        ["Method", "Dense Passage Retrieval"],
+        ["Technology", "FAISS"],
+        ["Benchmark", "Natural Questions"]
+      ],
+      "expected_relationships": [
+        ["Retrieval-Augmented Generation", "EXTENDS", "Dense Passage Retrieval"],
+        ["Retrieval-Augmented Generation", "USES_METHOD", "FAISS"],
+        ["Retrieval-Augmented Generation", "EVALUATES_ON", "Natural Questions"]
+      ],
+      "expected_citations": [
+        ["Dense Passage Retrieval for Open-Domain Question Answering", "Extension"]
+      ]
+    }
+  ],
+  "expected_merged_groups": [
+    ["BM25"],
+    ["FAISS"],
+    ["Dense Passage Retrieval", "DPR"],
+    ["Natural Questions"],
+    ["Retrieval-Augmented Generation", "RAG"]
+  ],
+  "retrieval_queries": [
+    {
+      "query": "sparse lexical ranking function TREC",
+      "expected_document_id": "paper_bm25",
+      "expected_page": 1
+    },
+    {
+      "query": "dual-encoder FAISS sub-linear MIPS search",
+      "expected_document_id": "paper_dpr",
+      "expected_page": 1
+    },
+    {
+      "query": "Retrieval-Augmented Generation builds upon Dense Passage Retrieval",
+      "expected_document_id": "paper_rag",
+      "expected_page": 1
+    }
+  ]
+}

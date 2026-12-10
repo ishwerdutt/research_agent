@@ -14,6 +14,7 @@ def test_non_ui_packages_never_import_pyside6() -> None:
         "import athena.tools.workspace\n"
         "import athena.tools.execution\n"
         "import athena.tools.paper\n"
+        "import athena.tools.kg\n"
         "import athena.tools.visualization\n"
         "import athena.sandbox\n"
         "import athena.research\n"
