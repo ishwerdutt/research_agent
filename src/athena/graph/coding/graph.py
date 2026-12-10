@@ -4,7 +4,7 @@ from typing import Any
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from athena.config import AthenaConfig
 from athena.core.events import AthenaEvent, EventBus, EventType
@@ -37,9 +37,17 @@ class ImplementationPlan(BaseModel):
 class ProposedFilePatch(BaseModel):
     """Single source or test file proposed by the coding agent."""
 
-    path: str
+    path: str = Field(min_length=1)
     content: str
     is_test: bool = False
+
+    @field_validator("path")
+    @classmethod
+    def _reject_blank_path(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("ProposedFilePatch.path must not be blank")
+        return cleaned
 
 
 class CodeGenerationOutput(BaseModel):
@@ -386,12 +394,21 @@ def build_coding_subgraph(
         proposed: list[dict[str, Any]] = []
         for patch in generated.files:
             patch_dict = patch.model_dump()
-            patch_dict["path"] = _normalize_workspace_patch_path(
+            normalized_path = _normalize_workspace_patch_path(
                 patch_dict["path"],
                 is_test=bool(patch_dict.get("is_test", False)),
                 workspace_root=ws_root_str,
-            )
+            ).strip()
+            if not normalized_path or "\x00" in normalized_path:
+                continue
+            patch_dict["path"] = normalized_path
+            patch_dict["is_test"] = bool(patch_dict.get("is_test", False)) or normalized_path.startswith("tests/")
             proposed.append(patch_dict)
+        if not proposed:
+            return {
+                "error": "Generated patches did not contain any valid workspace file paths.",
+                "current_step": "generate_code_and_tests",
+            }
         file_list = ", ".join(p["path"] for p in proposed)
         return {
             "proposed_files": proposed,
@@ -501,7 +518,11 @@ def build_coding_subgraph(
                     "error": "No verification runner tool ('run_pytest') registered.",
                 }
             else:
-                test_paths = [p["path"] for p in proposed if p.get("is_test")]
+                test_paths = [
+                    p["path"]
+                    for p in proposed
+                    if p.get("is_test") or str(p.get("path", "")).startswith("tests/")
+                ]
                 call_id = f"pytest_r{repair_idx}"
                 approved_ids.add(call_id)
                 ctx = PolicyContext(
@@ -529,13 +550,21 @@ def build_coding_subgraph(
                 out_dict = _output_to_dict(res.output)
                 _append_artifact_entries(new_artifacts, out_dict.get("artifacts"))
                 passed = bool(out_dict.get("passed", False))
+                total = int(out_dict.get("total", 0))
+                output_text = str(out_dict.get("output", res.output_text))
+                error_text = out_dict.get("error")
+                if not passed and total == 0 and not error_text:
+                    error_text = (
+                        "No pytest tests were collected. Ensure valid pytest test files exist "
+                        "under 'tests/' (e.g. 'tests/test_*.py') with 'test_*' functions."
+                    )
                 report = {
                     "passed": passed,
-                    "total": int(out_dict.get("total", 0)),
+                    "total": total,
                     "passed_count": int(out_dict.get("passed_count", 0)),
                     "failed_count": int(out_dict.get("failed_count", 0)),
-                    "output": str(out_dict.get("output", res.output_text)),
-                    "error": out_dict.get("error"),
+                    "output": output_text,
+                    "error": error_text,
                 }
 
                 if passed and script_tool is not None:

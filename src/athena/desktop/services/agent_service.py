@@ -18,6 +18,7 @@ from athena.sandbox import ArtifactCollector, ProjectWorkspace, ProjectWorkspace
 from athena.sandbox.result import ExecutionResult
 from athena.tools import ToolRegistry
 from athena.tools.execution import register_execution_tools
+from athena.tools.kg import register_kg_tools
 from athena.tools.paper import register_paper_tools
 from athena.tools.visualization import register_visualization_tools
 from athena.tools.workspace import register_workspace_tools
@@ -59,6 +60,7 @@ class AgentService:
         model_client: ModelClient | None = None,
         config: AthenaConfig | None = None,
         event_bus: EventBus | None = None,
+        kg_bridge: Any = None,
     ) -> None:
         self._config = config or AthenaConfig()
         self._custom_model_client = model_client
@@ -66,6 +68,19 @@ class AgentService:
         self._event_bus = event_bus or EventBus()
         self._workspace_manager = ProjectWorkspaceManager(base_dir=workspace_base_dir)
         self._paper_indexes: dict[str, PaperIndex] = {}
+        self._kg_bridge: Any = kg_bridge
+
+    def get_kg_bridge(self) -> Any:
+        """Lazily construct and return the shared EngineKGBridge for this workspace."""
+        if self._kg_bridge is None:
+            from athena.engine.kg_bridge import EngineKGBridge
+
+            self._kg_bridge = EngineKGBridge(
+                workspace_base_dir=self._workspace_manager.base_dir,
+                athena_config=self._config,
+                event_bus=self._event_bus,
+            )
+        return self._kg_bridge
 
     @property
     def config(self) -> AthenaConfig:
@@ -206,6 +221,13 @@ class AgentService:
         register_execution_tools(registry, project.root)
         register_paper_tools(registry, paper_index)
         register_visualization_tools(registry, project.root, event_bus=self._event_bus)
+        register_kg_tools(
+            registry,
+            self.get_kg_bridge,
+            project_id=project.project_id,
+            paper_dir=project.paper_dir,
+            paper_index=paper_index,
+        )
 
         dispatcher = ToolDispatcher(registry=registry)
         db_path = project.outputs_dir / "checkpoints.sqlite"

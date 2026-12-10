@@ -9,3 +9,5 @@ dist/
 build/
 app/src-tauri/target/
 app/src-tauri/gen/
+frontend/node_modules/
+frontend/dist/

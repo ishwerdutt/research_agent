@@ -20,6 +20,16 @@ EngineMethod = Literal[
     "list_executions",
     "start_task",
     "resume_task",
+    "kg_ingest_paper",
+    "kg_neighborhood",
+    "kg_expand_node",
+    "kg_search",
+    "kg_find_path",
+    "kg_explain_entity",
+    "kg_list_merges",
+    "kg_decide_merge",
+    "kg_paper_highlights",
+    "kg_paper_citations",
     "shutdown",
 ]
 
