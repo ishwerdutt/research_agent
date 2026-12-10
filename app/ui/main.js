@@ -24,6 +24,20 @@ const state = {
   searchResults: [],
   selectedConceptIdx: 0,
   selectedVizPath: null,
+  kgViewMode: "paper",
+  kgNodes: [],
+  kgEdges: [],
+  kgSelectedNode: null,
+  kgExplanation: null,
+  kgEntityFilters: [],
+  kgHighlightedPathIds: [],
+  kgHasMore: false,
+  kgNextCursor: null,
+  kgPendingMerges: [],
+  kgShowMentions: false,
+  kgLayoutName: "cose",
+  kgCy: null,
+  kgResizeObserver: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -57,6 +71,9 @@ function switchScreen(screen) {
   document.querySelectorAll(".workspace-view").forEach((el) => {
     el.classList.toggle("hidden", el.id !== `view-${screen}`);
   });
+  if (screen === "knowledge") {
+    renderKnowledgeView().catch(() => {});
+  }
 
   document.querySelectorAll(".ws-tab").forEach((tab) => {
     const active = tab.getAttribute("data-screen") === screen;
@@ -317,6 +334,37 @@ async function renderReaderView(highlightQuery = "") {
     });
     $("pdf-viewer-container").innerHTML = `<iframe class="w-full h-full border-0" src="data:application/pdf;base64,${b64}"></iframe>`;
   }
+
+  // Render clickable KG concepts & citations for the active paper
+  const kgStrip = $("reader-kg-concepts");
+  if (kgStrip) {
+    kgStrip.innerHTML = "";
+    try {
+      const hlRes = await invoke("kg_paper_highlights", { documentId: paper.document_id });
+      const items = hlRes.highlights || [];
+      if (items.length === 0) {
+        kgStrip.innerHTML = `<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">No KG entities extracted yet — open Knowledge tab and click Build KG.</span>`;
+      } else {
+        for (const hl of items.slice(0, 24)) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const isCit = hl.relationship_type === "CITES";
+          btn.className = isCit
+            ? "px-2 py-0.5 rounded-full text-label-sm border border-amber-500/50 bg-amber-500/10 text-amber-300 shrink-0"
+            : "px-2 py-0.5 rounded-full text-label-sm border border-blue-500/40 bg-blue-500/10 text-blue-300 shrink-0";
+          btn.title = hl.supporting_evidence || "";
+          btn.textContent = `${hl.citation_marker ? hl.citation_marker + " " : ""}${hl.entity_name} (p.${hl.page_number})`;
+          btn.addEventListener("click", async () => {
+            switchScreen("knowledge");
+            await selectKgNode(hl.entity_id);
+          });
+          kgStrip.appendChild(btn);
+        }
+      }
+    } catch {
+      kgStrip.innerHTML = "";
+    }
+  }
 }
 
 function setReaderMode(mode) {
@@ -554,68 +602,637 @@ async function renderVisualizationView() {
   }
 }
 
-function renderKnowledgeView() {
-  const concepts = [];
-  for (const paper of state.papers) {
-    for (const sec of paper.sections || []) {
-      concepts.push({ paper, section: sec });
+const KG_ENTITY_TYPES = [
+  "Paper",
+  "Concept",
+  "Method",
+  "Algorithm",
+  "Researcher",
+  "Dataset",
+  "Institution",
+  "Technology",
+  "Benchmark",
+];
+
+const KG_NODE_COLORS = {
+  Paper: "#d97706",
+  Concept: "#2563eb",
+  Method: "#059669",
+  Algorithm: "#7c3aed",
+  Researcher: "#db2777",
+  Dataset: "#0891b2",
+  Institution: "#64748b",
+  Technology: "#4f46e5",
+  Benchmark: "#ca8a04",
+};
+
+function buildKgCyStyle() {
+  const isDark = document.documentElement.classList.contains("dark");
+  const labelColor = isDark ? "#E2E2E9" : "#1A1C1B";
+  const labelBg = isDark ? "rgba(17, 19, 24, 0.85)" : "rgba(250, 249, 247, 0.88)";
+  const edgeColor = isDark ? "#4B5563" : "#9CA3AF";
+  const edgeLabelColor = isDark ? "#CBD5E1" : "#374151";
+
+  return [
+    {
+      selector: "node",
+      style: {
+        label: "data(label)",
+        "background-color": "data(color)",
+        color: labelColor,
+        "text-background-color": labelBg,
+        "text-background-opacity": 0.9,
+        "text-background-padding": "2px",
+        "text-background-shape": "roundrectangle",
+        "font-size": "11px",
+        "font-weight": 500,
+        "text-wrap": "wrap",
+        "text-max-width": "115px",
+        "text-valign": "bottom",
+        "text-margin-y": 6,
+        width: 30,
+        height: 30,
+        "border-width": 2,
+        "border-color": isDark ? "#111318" : "#FFFFFF",
+      },
+    },
+    {
+      selector: "node[type = 'Paper']",
+      style: {
+        shape: "round-rectangle",
+        width: 42,
+        height: 32,
+        "font-weight": 600,
+      },
+    },
+    {
+      selector: "edge",
+      style: {
+        label: "",
+        width: 2,
+        "line-color": edgeColor,
+        "target-arrow-color": edgeColor,
+        "target-arrow-shape": "triangle",
+        "arrow-scale": 0.9,
+        "curve-style": "bezier",
+        "font-size": "9px",
+        color: edgeLabelColor,
+        "text-background-color": labelBg,
+        "text-background-opacity": 0.92,
+        "text-background-padding": "2px",
+        "text-rotation": "autorotate",
+      },
+    },
+    {
+      selector: "edge[rel = 'MENTIONS']",
+      style: {
+        "line-style": "dotted",
+        width: 1.2,
+        opacity: 0.55,
+      },
+    },
+    {
+      selector: "edge[rel = 'CITES']",
+      style: {
+        "line-style": "dashed",
+        "line-color": "#D97707",
+        "target-arrow-color": "#D97707",
+      },
+    },
+    {
+      selector: "node.dimmed, edge.dimmed",
+      style: {
+        opacity: 0.18,
+      },
+    },
+    {
+      selector: "edge.focused-edge",
+      style: {
+        label: "data(label)",
+        width: 2.5,
+        "line-color": "#D97707",
+        "target-arrow-color": "#D97707",
+        opacity: 1,
+      },
+    },
+    {
+      selector: "node.selected",
+      style: {
+        "border-width": 3.5,
+        "border-color": "#D97707",
+        width: 38,
+        height: 38,
+        opacity: 1,
+      },
+    },
+    {
+      selector: "node.path-hit, edge.path-hit",
+      style: {
+        "line-color": "#F59E0B",
+        "target-arrow-color": "#F59E0B",
+        "border-width": 3.5,
+        "border-color": "#F59E0B",
+        label: "data(label)",
+        opacity: 1,
+      },
+    },
+  ];
+}
+
+function getKgLayoutConfig() {
+  if (state.kgLayoutName === "breadthfirst") {
+    return { name: "breadthfirst", directed: true, padding: 36, spacingFactor: 1.35, animate: false };
+  }
+  if (state.kgLayoutName === "concentric") {
+    return { name: "concentric", padding: 36, minNodeSpacing: 45, animate: false };
+  }
+  return {
+    name: "cose",
+    animate: false,
+    padding: 40,
+    nodeRepulsion: 9500,
+    idealEdgeLength: 135,
+    nodeOverlap: 24,
+    gravity: 0.25,
+  };
+}
+
+function initKgCytoscape() {
+  const container = $("kg-cy-canvas");
+  if (!container || !window.cytoscape) return;
+  if (container.offsetWidth === 0 || container.offsetHeight === 0) return;
+
+  if (!state.kgCy) {
+    state.kgCy = window.cytoscape({
+      container,
+      elements: [],
+      minZoom: 0.2,
+      maxZoom: 3.0,
+      wheelSensitivity: 0.25,
+      style: buildKgCyStyle(),
+    });
+
+    state.kgCy.on("tap", "node", (ev) => {
+      selectKgNode(ev.target.id()).catch(() => {});
+    });
+    state.kgCy.on("dbltap", "node", (ev) => {
+      expandKgNode(ev.target.id()).catch(() => {});
+    });
+    state.kgCy.on("tap", (ev) => {
+      if (ev.target === state.kgCy) {
+        state.kgSelectedNode = null;
+        state.kgExplanation = null;
+        state.kgHighlightedPathIds = [];
+        applyKgFocusClasses();
+        renderKgExplorer();
+      }
+    });
+    state.kgCy.on("mouseover", "node", (ev) => {
+      if (!state.kgSelectedNode) {
+        ev.target.connectedEdges().addClass("focused-edge");
+      }
+    });
+    state.kgCy.on("mouseout", "node", () => {
+      if (!state.kgSelectedNode) {
+        state.kgCy.edges().removeClass("focused-edge");
+      }
+    });
+
+    if (typeof ResizeObserver !== "undefined" && !state.kgResizeObserver) {
+      state.kgResizeObserver = new ResizeObserver(() => {
+        if (state.kgCy && container.offsetWidth > 0 && container.offsetHeight > 0) {
+          state.kgCy.resize();
+        }
+      });
+      state.kgResizeObserver.observe(container);
     }
   }
-  $("knowledge-count").textContent = String(concepts.length);
+}
 
-  const listEl = $("knowledge-concepts-list");
-  listEl.innerHTML = "";
-  if (concepts.length === 0) {
-    listEl.innerHTML = `<div class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Import a paper to browse extracted sections and linked code.</div>`;
-    $("knowledge-concept-title").textContent = "No indexed sections yet";
-    $("knowledge-concept-body").textContent = "";
-    $("knowledge-linked-papers").innerHTML = "";
-    $("knowledge-linked-code").innerHTML = "";
-    return;
+function applyKgFocusClasses() {
+  const cy = state.kgCy;
+  if (!cy) return;
+  cy.elements().removeClass("selected path-hit dimmed focused-edge");
+  if (state.kgSelectedNode) {
+    const sel = cy.getElementById(state.kgSelectedNode.id);
+    if (sel.length > 0) {
+      const neighborhood = sel.closedNeighborhood();
+      cy.elements().difference(neighborhood).addClass("dimmed");
+      sel.addClass("selected");
+      sel.connectedEdges().addClass("focused-edge");
+    }
   }
-
-  if (state.selectedConceptIdx >= concepts.length) {
-    state.selectedConceptIdx = 0;
+  for (const pid of state.kgHighlightedPathIds) {
+    cy.getElementById(pid).removeClass("dimmed").addClass("path-hit");
   }
+  $("btn-kg-expand")?.classList.toggle("hidden", !state.kgSelectedNode);
+  $("btn-kg-collapse")?.classList.toggle("hidden", !state.kgSelectedNode);
+  $("btn-kg-clear-selection")?.classList.toggle("hidden", !state.kgSelectedNode);
+}
 
-  concepts.forEach((entry, idx) => {
-    const active = idx === state.selectedConceptIdx;
+function renderKgFilters() {
+  const wrap = $("kg-entity-filters");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  for (const et of KG_ENTITY_TYPES) {
+    const active = state.kgEntityFilters.includes(et);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = active
-      ? "w-full text-left px-gutter-sm py-1.5 rounded bg-light-surface-variant dark:bg-dark-surface-variant text-light-primary dark:text-dark-primary font-label text-label-md truncate"
-      : "w-full text-left px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-md truncate";
-    btn.textContent = entry.section.title;
-    btn.addEventListener("click", () => {
-      state.selectedConceptIdx = idx;
-      renderKnowledgeView();
+      ? "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-label-sm border border-accent bg-accent/20 text-light-on-surface dark:text-dark-on-surface"
+      : "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-label-sm border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant";
+    btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${KG_NODE_COLORS[et]}"></span>${et}`;
+    btn.addEventListener("click", async () => {
+      state.kgEntityFilters = active
+        ? state.kgEntityFilters.filter((x) => x !== et)
+        : [...state.kgEntityFilters, et];
+      await loadKgNeighborhood();
     });
-    listEl.appendChild(btn);
-  });
+    wrap.appendChild(btn);
+  }
+}
 
-  const current = concepts[state.selectedConceptIdx];
-  $("knowledge-source-badge").textContent = `${current.paper.title} · pp. ${current.section.page_start}–${current.section.page_end}`;
-  $("knowledge-concept-title").textContent = current.section.title;
-  $("knowledge-concept-body").textContent = current.section.content || "(Empty section)";
-
-  $("knowledge-linked-papers").innerHTML = state.papers
-    .map(
-      (p) => `<div class="p-gutter-md flex items-center justify-between gap-gutter-sm"><span class="font-body text-body-md truncate">${escapeHtml(p.title)}</span><span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary shrink-0">${p.page_count} pp</span></div>`
-    )
-    .join("");
-
-  const codeFiles = flattenFiles(state.fileTree).filter(
-    (f) => f.rel_path.startsWith("source/") || f.rel_path.startsWith("tests/")
+function renderKgCanvas() {
+  const viewEl = $("view-knowledge");
+  const isVisible = viewEl && !viewEl.classList.contains("hidden");
+  const hasSemanticEdges = state.kgEdges.some((e) => e.relationship_type !== "MENTIONS");
+  const visibleEdges = state.kgEdges.filter(
+    (e) => state.kgShowMentions || !hasSemanticEdges || e.relationship_type !== "MENTIONS"
   );
-  $("knowledge-linked-code").innerHTML =
-    codeFiles.length === 0
-      ? `<div class="p-gutter-md text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">No linked source files yet.</div>`
-      : codeFiles
-          .slice(0, 6)
-          .map(
-            (f) => `<div class="p-gutter-md flex items-center justify-between gap-gutter-sm"><span class="font-mono text-mono-sm truncate">${escapeHtml(f.rel_path)}</span><span class="font-mono text-mono-sm text-light-success dark:text-dark-success">Workspace</span></div>`
-          )
-          .join("");
+
+  // Keep only nodes participating in visible edges (or all nodes if no edges / selected)
+  const connectedIds = new Set();
+  for (const e of visibleEdges) {
+    connectedIds.add(e.source_id);
+    connectedIds.add(e.target_id);
+  }
+  if (state.kgSelectedNode) connectedIds.add(state.kgSelectedNode.id);
+  const visibleNodes =
+    visibleEdges.length > 0
+      ? state.kgNodes.filter((n) => connectedIds.has(n.id))
+      : state.kgNodes;
+
+  const statsEl = $("kg-graph-stats");
+  if (statsEl) {
+    statsEl.textContent = `${visibleNodes.length} nodes · ${visibleEdges.length} edges`;
+  }
+
+  const emptyEl = $("kg-empty-overlay");
+  if (emptyEl) emptyEl.classList.toggle("hidden", visibleNodes.length > 0);
+  $("btn-kg-load-more")?.classList.toggle("hidden", !state.kgHasMore);
+
+  if (!isVisible) return;
+
+  requestAnimationFrame(() => {
+    initKgCytoscape();
+    const cy = state.kgCy;
+    if (!cy) return;
+
+    const nodeIds = new Set(visibleNodes.map((n) => n.id));
+    const elements = [
+      ...visibleNodes.map((n) => ({
+        group: "nodes",
+        data: {
+          id: n.id,
+          label: n.canonical_name,
+          type: n.entity_type,
+          color: KG_NODE_COLORS[n.entity_type] || "#64748b",
+        },
+      })),
+      ...visibleEdges
+        .filter((e) => nodeIds.has(e.source_id) && nodeIds.has(e.target_id))
+        .map((e) => ({
+          group: "edges",
+          data: {
+            id: e.id,
+            source: e.source_id,
+            target: e.target_id,
+            label: e.relationship_type,
+            rel: e.relationship_type,
+          },
+        })),
+    ];
+
+    cy.style(buildKgCyStyle());
+    cy.elements().remove();
+    cy.add(elements);
+    cy.resize();
+    if (elements.length > 0) {
+      cy.layout(getKgLayoutConfig()).run();
+      cy.fit(undefined, 36);
+    }
+    applyKgFocusClasses();
+  });
+}
+
+function renderKgExplorer() {
+  const node = state.kgSelectedNode;
+  const expl = state.kgExplanation;
+  const dirBox = $("kg-directory-box");
+  const factsSec = $("kg-facts-section");
+  const passSec = $("kg-passages-section");
+
+  if (!node) {
+    $("kg-node-type-badge").textContent = "Explorer";
+    $("kg-node-id-badge").textContent = "";
+    $("kg-node-title").textContent = "Browse Graph Entities";
+    $("kg-node-aliases").classList.add("hidden");
+    $("kg-node-desc").textContent =
+      state.kgNodes.length === 0
+        ? "No entities loaded yet. Click Build KG for Paper above."
+        : "Click any node on the canvas or pick an entity below to inspect relationships, evidence, and passages.";
+    $("kg-paper-stub-box").classList.add("hidden");
+    $("kg-actions-box").classList.add("hidden");
+    $("kg-uncertainty-box").classList.add("hidden");
+    $("kg-synthesis-box").classList.add("hidden");
+    factsSec?.classList.add("hidden");
+    passSec?.classList.add("hidden");
+
+    if (dirBox) {
+      dirBox.classList.remove("hidden");
+      dirBox.innerHTML = "";
+      for (const item of state.kgNodes.slice(0, 40)) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className =
+          "w-full text-left px-2.5 py-1.5 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-accent flex items-center justify-between gap-2 text-body-sm";
+        btn.innerHTML = `
+          <span class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${KG_NODE_COLORS[item.entity_type] || "#64748b"}"></span>
+            <span class="truncate font-medium">${escapeHtml(item.canonical_name)}</span>
+          </span>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">${escapeHtml(item.entity_type)}</span>
+        `;
+        btn.addEventListener("click", () => selectKgNode(item.id).catch(() => {}));
+        dirBox.appendChild(btn);
+      }
+    }
+    return;
+  }
+
+  dirBox?.classList.add("hidden");
+  factsSec?.classList.remove("hidden");
+  passSec?.classList.remove("hidden");
+
+  $("kg-node-type-badge").textContent = node.entity_type;
+  $("kg-node-id-badge").textContent = node.id;
+  $("kg-node-title").textContent = node.title || node.canonical_name;
+  if (node.aliases && node.aliases.length > 0) {
+    $("kg-node-aliases").classList.remove("hidden");
+    $("kg-node-aliases").textContent = `Aliases: ${node.aliases.join(", ")}`;
+  } else {
+    $("kg-node-aliases").classList.add("hidden");
+  }
+  $("kg-node-desc").textContent = node.abstract || node.description || "";
+  $("kg-actions-box").classList.remove("hidden");
+
+  if (node.entity_type === "Paper" && !node.ingested) {
+    $("kg-paper-stub-box").classList.remove("hidden");
+    $("kg-paper-stub-meta").textContent = `Unindexed cited paper${node.doi ? ` (DOI: ${node.doi})` : ""}. Import its PDF to analyze full text.`;
+  } else {
+    $("kg-paper-stub-box").classList.add("hidden");
+  }
+
+  const uncBox = $("kg-uncertainty-box");
+  const notes = (expl && expl.uncertainty_notes) || [];
+  if (notes.length > 0) {
+    uncBox.classList.remove("hidden");
+    uncBox.innerHTML = `<strong>Coverage &amp; Uncertainty:</strong><ul class="list-disc pl-4">${notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>`;
+  } else {
+    uncBox.classList.add("hidden");
+  }
+
+  const synBox = $("kg-synthesis-box");
+  if (expl && expl.generated_explanation) {
+    synBox.classList.remove("hidden");
+    synBox.innerHTML = `<strong class="text-accent">AI Synthesis (Grounded):</strong><p class="whitespace-pre-wrap">${escapeHtml(expl.generated_explanation)}</p>`;
+  } else {
+    synBox.classList.add("hidden");
+  }
+
+  const factsEl = $("kg-facts-list");
+  factsEl.innerHTML = "";
+  const facts = (expl && expl.extracted_facts) || [];
+  if (facts.length === 0) {
+    factsEl.innerHTML = `<p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">No verified relationships in current scope.</p>`;
+  } else {
+    for (const f of facts) {
+      const card = document.createElement("div");
+      card.className = "p-2.5 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-body-sm flex flex-col gap-1.5";
+      const header = document.createElement("div");
+      header.className = "flex items-center flex-wrap gap-1 font-medium";
+
+      const srcBtn = document.createElement("button");
+      srcBtn.type = "button";
+      srcBtn.className = "text-accent hover:underline text-left";
+      srcBtn.textContent = f.source_name;
+      srcBtn.addEventListener("click", () => selectKgNode(f.source_id).catch(() => {}));
+
+      const relSpan = document.createElement("span");
+      relSpan.className = "px-1.5 py-0.5 rounded bg-light-surface-container dark:bg-dark-surface-container-high font-mono text-mono-sm";
+      relSpan.textContent = f.relationship_type;
+
+      const dstBtn = document.createElement("button");
+      dstBtn.type = "button";
+      dstBtn.className = "text-accent hover:underline text-left";
+      dstBtn.textContent = f.target_name;
+      dstBtn.addEventListener("click", () => selectKgNode(f.target_id).catch(() => {}));
+
+      header.append(srcBtn, relSpan, dstBtn);
+
+      const quoteEl = document.createElement("div");
+      quoteEl.className = "italic text-light-on-surface-variant dark:text-dark-on-surface-variant";
+      quoteEl.textContent = `"${f.supporting_evidence}"`;
+
+      const metaRow = document.createElement("div");
+      metaRow.className = "flex items-center justify-between font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant";
+      metaRow.innerHTML = `<span>${escapeHtml(f.section || "")} · p.${f.page_number ?? "?"}</span><span>${Math.round((f.confidence || 0) * 100)}% ${f.is_inferred ? "(inferred)" : "(explicit)"}</span>`;
+
+      const jumpBtn = document.createElement("button");
+      jumpBtn.type = "button";
+      jumpBtn.className = "self-start font-mono text-mono-sm text-accent underline";
+      jumpBtn.textContent = "Open in Paper Reader";
+      jumpBtn.addEventListener("click", () => {
+        switchScreen("reader");
+        setReaderMode("sections");
+      });
+
+      card.append(header, quoteEl, metaRow, jumpBtn);
+      factsEl.appendChild(card);
+    }
+  }
+
+  const passEl = $("kg-passages-list");
+  passEl.innerHTML = "";
+  const passages = (expl && expl.passages) || [];
+  for (const p of passages) {
+    const card = document.createElement("div");
+    card.className = "p-2.5 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-body-sm flex flex-col gap-1";
+    card.innerHTML = `
+      <div class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${escapeHtml(p.paper_title || p.document_id)} · p.${p.page_number} (${escapeHtml(p.section)})</div>
+      <div class="text-light-on-surface dark:text-dark-on-surface">${escapeHtml(p.excerpt)}</div>
+    `;
+    passEl.appendChild(card);
+  }
+}
+
+async function loadKgNeighborhood(cursor = null, append = false) {
+  const activePaper = state.papers[state.activePaperIndex];
+  const paperId = state.kgViewMode === "paper" && activePaper ? activePaper.document_id : null;
+  const res = await invoke("kg_neighborhood", {
+    params: {
+      paper_id: paperId,
+      limit: 50,
+      cursor,
+      entity_types: state.kgEntityFilters,
+    },
+  });
+  if (append) {
+    const nm = new Map(state.kgNodes.map((n) => [n.id, n]));
+    for (const n of res.nodes || []) nm.set(n.id, n);
+    const em = new Map(state.kgEdges.map((e) => [e.id, e]));
+    for (const e of res.edges || []) em.set(e.id, e);
+    state.kgNodes = [...nm.values()];
+    state.kgEdges = [...em.values()];
+  } else {
+    state.kgNodes = res.nodes || [];
+    state.kgEdges = res.edges || [];
+  }
+  state.kgHasMore = Boolean(res.has_more);
+  state.kgNextCursor = res.next_cursor || null;
+
+  const mergesRes = await invoke("kg_list_merges");
+  state.kgPendingMerges = mergesRes.merges || [];
+  $("kg-merge-count").textContent = String(state.kgPendingMerges.length);
+  renderKgCanvas();
+  renderKgExplorer();
+}
+
+async function selectKgNode(entityId, synthesize = false, question = null) {
+  state.kgHighlightedPathIds = [];
+  const activePaper = state.papers[state.activePaperIndex];
+  const paperId = state.kgViewMode === "paper" && activePaper ? activePaper.document_id : null;
+  const res = await invoke("kg_explain_entity", {
+    entityId,
+    question,
+    paperId,
+    synthesize,
+  });
+  state.kgSelectedNode = res.entity;
+  state.kgExplanation = res.explanation;
+  if (res.entity && !state.kgNodes.some((n) => n.id === res.entity.id)) {
+    state.kgNodes = [...state.kgNodes, res.entity];
+  }
+  renderKgCanvas();
+  renderKgExplorer();
+}
+
+async function expandKgNode(nodeId) {
+  const activePaper = state.papers[state.activePaperIndex];
+  const paperId = state.kgViewMode === "paper" && activePaper ? activePaper.document_id : null;
+  const res = await invoke("kg_expand_node", {
+    params: {
+      node_id: nodeId,
+      exclude_ids: state.kgNodes.map((n) => n.id),
+      paper_id: paperId,
+      entity_types: state.kgEntityFilters,
+      limit: 30,
+    },
+  });
+  const nm = new Map(state.kgNodes.map((n) => [n.id, n]));
+  for (const n of res.nodes || []) nm.set(n.id, n);
+  const em = new Map(state.kgEdges.map((e) => [e.id, e]));
+  for (const e of res.edges || []) em.set(e.id, e);
+  state.kgNodes = [...nm.values()];
+  state.kgEdges = [...em.values()];
+  renderKgCanvas();
+}
+
+function collapseKgNode(nodeId) {
+  const deg = new Map();
+  for (const e of state.kgEdges) {
+    deg.set(e.source_id, (deg.get(e.source_id) || 0) + 1);
+    deg.set(e.target_id, (deg.get(e.target_id) || 0) + 1);
+  }
+  const toRemove = new Set();
+  for (const e of state.kgEdges) {
+    if (e.source_id === nodeId && (deg.get(e.target_id) || 0) <= 1) toRemove.add(e.target_id);
+    else if (e.target_id === nodeId && (deg.get(e.source_id) || 0) <= 1) toRemove.add(e.source_id);
+  }
+  state.kgNodes = state.kgNodes.filter((n) => !toRemove.has(n.id));
+  state.kgEdges = state.kgEdges.filter((e) => !toRemove.has(e.source_id) && !toRemove.has(e.target_id));
+  renderKgCanvas();
+}
+
+async function ingestActivePaperIntoKg() {
+  const paper = state.papers[state.activePaperIndex];
+  if (!state.activeProject || !paper) {
+    $("kg-status-badge").textContent = "Import a PDF first";
+    return;
+  }
+  $("kg-status-badge").textContent = "Extracting KG...";
+  try {
+    const res = await invoke("kg_ingest_paper", {
+      projectId: state.activeProject.project_id,
+      pdfPath: paper.source_path,
+      documentId: paper.document_id,
+    });
+    $("kg-status-badge").textContent = `${res.status} (${res.node_count} nodes, ${res.edge_count} edges)`;
+    await loadKgNeighborhood();
+    await renderReaderView();
+    if ((res.pending_merge_ids || []).length > 0) {
+      renderKgMergesModal();
+      openModal("modal-kg-merges");
+    }
+  } catch (err) {
+    $("kg-status-badge").textContent = `KG error: ${err}`;
+  }
+}
+
+function renderKgMergesModal() {
+  const list = $("kg-merges-list");
+  list.innerHTML = "";
+  if (state.kgPendingMerges.length === 0) {
+    list.innerHTML = `<p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">No pending entity merges.</p>`;
+    return;
+  }
+  for (const m of state.kgPendingMerges) {
+    const card = document.createElement("div");
+    card.className = "p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex flex-col gap-2 text-body-sm";
+    card.innerHTML = `
+      <div><strong>${escapeHtml(m.candidate_name)}</strong> (${escapeHtml(m.candidate_type)}) vs. <strong>${escapeHtml(m.target_canonical_name)}</strong> (${Math.round((m.similarity_score || 0) * 100)}%)</div>
+      <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">"${escapeHtml(m.candidate_context)}"</div>
+    `;
+    const row = document.createElement("div");
+    row.className = "flex gap-2";
+    const approveBtn = document.createElement("button");
+    approveBtn.type = "button";
+    approveBtn.className = "px-gutter-sm h-7 rounded bg-accent text-white text-label-sm";
+    approveBtn.textContent = "Approve Merge";
+    approveBtn.addEventListener("click", async () => {
+      await invoke("kg_decide_merge", { mergeId: m.id, decision: "approved_merge" });
+      await loadKgNeighborhood();
+      renderKgMergesModal();
+    });
+    const rejectBtn = document.createElement("button");
+    rejectBtn.type = "button";
+    rejectBtn.className = "px-gutter-sm h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-sm";
+    rejectBtn.textContent = "Keep Separate";
+    rejectBtn.addEventListener("click", async () => {
+      await invoke("kg_decide_merge", { mergeId: m.id, decision: "rejected_new_entity" });
+      await loadKgNeighborhood();
+      renderKgMergesModal();
+    });
+    row.append(approveBtn, rejectBtn);
+    card.appendChild(row);
+    list.appendChild(card);
+  }
+}
+
+async function renderKnowledgeView() {
+  renderKgFilters();
+  renderKgExplorer();
+  await loadKgNeighborhood();
 }
 
 function renderBottomPanel() {
@@ -752,6 +1369,12 @@ function handleTurnResult(turn) {
       setAgentStatus("Ready", "success");
     }
     refreshProjectData();
+    const usedKgTool = (turn.traces || []).some((t) =>
+      String(t.tool_name || "").includes("knowledge_graph")
+    );
+    if (usedKgTool) {
+      loadKgNeighborhood().catch(() => {});
+    }
   }
 }
 
@@ -774,7 +1397,7 @@ async function refreshProjectData() {
   renderCodingTree();
   renderExperimentsView();
   await renderVisualizationView();
-  renderKnowledgeView();
+  await renderKnowledgeView();
   renderBottomPanel();
   renderStatusBar();
 }
@@ -891,6 +1514,13 @@ async function bootstrap() {
       state.selectedVizPath = ev.payload.path;
       refreshProjectData().catch(() => {});
     }
+    if (ev.payload && ev.payload.kind === "kg_progress") {
+      const badge = $("kg-status-badge");
+      if (badge) {
+        badge.textContent = `KG: ${ev.payload.stage || ev.payload.status}`;
+      }
+      appendActivity(`KG pipeline: ${ev.payload.stage} (${ev.payload.status})`);
+    }
   });
 
   const status = await invoke("get_engine_status");
@@ -932,6 +1562,7 @@ bindToggle("toggle-info-btn", "paper-info-card");
 $("btn-theme-toggle").addEventListener("click", () => {
   const isDark = document.documentElement.classList.toggle("dark");
   $("theme-icon").textContent = isDark ? "light_mode" : "dark_mode";
+  if (state.kgCy) state.kgCy.style(buildKgCyStyle());
 });
 
 $("btn-quick-open").addEventListener("click", () => $("sidebar-filter").focus());
@@ -1069,6 +1700,105 @@ $("form-import-paper").addEventListener("submit", async (e) => {
   closeModal("modal-import-paper");
   appendActivity(`Ingested ${paper.title} (${paper.page_count} pp)`);
   await refreshProjectData();
+  // Automatically enrich the Knowledge Graph with the newly imported paper
+  ingestActivePaperIntoKg().catch(() => {});
+});
+
+// Knowledge Graph UI controls
+$("btn-kg-view-paper")?.addEventListener("click", async () => {
+  state.kgViewMode = "paper";
+  $("btn-kg-view-paper").className = "px-gutter-sm h-7 text-label-sm bg-accent text-white";
+  $("btn-kg-view-global").className = "px-gutter-sm h-7 text-label-sm bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant";
+  await loadKgNeighborhood();
+});
+
+$("btn-kg-view-global")?.addEventListener("click", async () => {
+  state.kgViewMode = "global";
+  $("btn-kg-view-global").className = "px-gutter-sm h-7 text-label-sm bg-accent text-white";
+  $("btn-kg-view-paper").className = "px-gutter-sm h-7 text-label-sm bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant";
+  await loadKgNeighborhood();
+});
+
+$("btn-kg-ingest-active")?.addEventListener("click", () => {
+  ingestActivePaperIntoKg().catch(() => {});
+});
+
+$("btn-kg-search")?.addEventListener("click", async () => {
+  const query = $("kg-search-input").value.trim();
+  const res = await invoke("kg_search", { query, entityTypes: state.kgEntityFilters, limit: 20 });
+  const hits = res.nodes || [];
+  if (hits.length > 0) {
+    await selectKgNode(hits[0].id);
+    await expandKgNode(hits[0].id);
+  }
+});
+
+$("kg-search-input")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    $("btn-kg-search").click();
+  }
+});
+
+$("btn-kg-fit")?.addEventListener("click", () => state.kgCy?.fit(undefined, 36));
+$("btn-kg-zoom-in")?.addEventListener("click", () => {
+  if (!state.kgCy) return;
+  state.kgCy.zoom({ level: state.kgCy.zoom() * 1.25, renderedPosition: { x: state.kgCy.width() / 2, y: state.kgCy.height() / 2 } });
+});
+$("btn-kg-zoom-out")?.addEventListener("click", () => {
+  if (!state.kgCy) return;
+  state.kgCy.zoom({ level: state.kgCy.zoom() * 0.8, renderedPosition: { x: state.kgCy.width() / 2, y: state.kgCy.height() / 2 } });
+});
+$("btn-kg-clear-selection")?.addEventListener("click", () => {
+  state.kgSelectedNode = null;
+  state.kgExplanation = null;
+  state.kgHighlightedPathIds = [];
+  applyKgFocusClasses();
+  renderKgExplorer();
+});
+$("chk-kg-mentions")?.addEventListener("change", (e) => {
+  state.kgShowMentions = Boolean(e.currentTarget.checked);
+  renderKgCanvas();
+});
+$("sel-kg-layout")?.addEventListener("change", (e) => {
+  state.kgLayoutName = e.currentTarget.value;
+  renderKgCanvas();
+});
+$("btn-kg-toggle-explorer")?.addEventListener("click", () => {
+  $("kg-explorer")?.classList.toggle("hidden");
+  requestAnimationFrame(() => state.kgCy?.resize());
+});
+$("btn-kg-expand")?.addEventListener("click", () => {
+  if (state.kgSelectedNode) expandKgNode(state.kgSelectedNode.id).catch(() => {});
+});
+$("btn-kg-collapse")?.addEventListener("click", () => {
+  if (state.kgSelectedNode) collapseKgNode(state.kgSelectedNode.id);
+});
+$("btn-kg-load-more")?.addEventListener("click", () => {
+  loadKgNeighborhood(state.kgNextCursor, true).catch(() => {});
+});
+$("btn-kg-explain")?.addEventListener("click", () => {
+  if (!state.kgSelectedNode) return;
+  const q = $("kg-explain-input").value.trim() || null;
+  selectKgNode(state.kgSelectedNode.id, true, q).catch(() => {});
+});
+$("btn-kg-path")?.addEventListener("click", async () => {
+  if (!state.kgSelectedNode) return;
+  const targetId = $("kg-path-target").value.trim();
+  if (!targetId) return;
+  const res = await invoke("kg_find_path", { sourceId: state.kgSelectedNode.id, targetId, maxHops: 4 });
+  state.kgHighlightedPathIds = [
+    ...(res.nodes || []).map((n) => n.id),
+    ...(res.edges || []).map((e) => e.id),
+  ];
+  renderKgCanvas();
+});
+$("btn-kg-merges")?.addEventListener("click", () => {
+  renderKgMergesModal();
+  openModal("modal-kg-merges");
+});
+$("btn-kg-ingest-stub")?.addEventListener("click", () => {
+  openModal("modal-import-paper");
 });
 
 window.addEventListener("keydown", (e) => {

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1174" height="770" viewBox="0 0 1174 770">
+<defs>
+  <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+    <polygon points="0 0, 10 3.5, 0 7" fill="#475569" />
+  </marker>
+</defs>
+<rect width="100%" height="100%" fill="#ffffff" />
+<text x="32" y="28" font-family="sans-serif" font-size="16" font-weight="bold" fill="#0f172a">Knowledge Graph — Shortest Path in a DAG</text>
+<line x1="202" y1="81" x2="267" y2="81" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="234" y="75" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">addresses</text>
+<line x1="437" y1="81" x2="502" y2="81" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="469" y="75" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">given</text>
+<line x1="437" y1="81" x2="502" y2="171" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="469" y="120" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">starts at</text>
+<line x1="672" y1="81" x2="737" y2="81" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="704" y="75" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">acyclic structure permits</text>
+<line x1="907" y1="81" x2="32" y2="171" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="469" y="120" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">computed by</text>
+<line x1="202" y1="171" x2="737" y2="81" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="469" y="120" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">produces</text>
+<line x1="907" y1="81" x2="972" y2="81" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="939" y="75" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">orders processing for</text>
+<line x1="907" y1="171" x2="972" y2="81" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="939" y="120" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">tracks candidates</text>
+<line x1="672" y1="171" x2="737" y2="171" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="704" y="165" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">initialize dist[source] = 0</text>
+<line x1="202" y1="261" x2="972" y2="81" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="587" y="165" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">prevents unreachable propagation</text>
+<line x1="1142" y1="81" x2="32" y2="351" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="587" y="210" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">correct for</text>
+<line x1="1142" y1="81" x2="32" y2="441" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="587" y="255" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">leaves unreachable unchanged</text>
+<line x1="202" y1="441" x2="32" y2="531" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="117" y="480" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">convert sentinel to −1</text>
+<line x1="1142" y1="81" x2="32" y2="531" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="587" y="300" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">computes</text>
+<line x1="672" y1="81" x2="737" y2="261" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="704" y="165" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">algorithm cost</text>
+<line x1="202" y1="621" x2="737" y2="171" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="469" y="390" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">motivates</text>
+<line x1="202" y1="711" x2="737" y2="171" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" />
+<text x="469" y="435" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">informs sentinel choice</text>
+<rect x="32" y="54" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="117" y="86" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Paper: Shortest Pat...</text>
+<rect x="267" y="54" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="352" y="86" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Problem: distances ...</text>
+<rect x="502" y="54" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="587" y="86" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Weighted directed a...</text>
+<rect x="502" y="144" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="587" y="176" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Source vertex (typi...</text>
+<rect x="737" y="54" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="822" y="86" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Topological ordering</text>
+<rect x="32" y="144" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="117" y="176" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">DFS-based topologic...</text>
+<rect x="972" y="54" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="1057" y="86" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Relax outgoing edge...</text>
+<rect x="737" y="144" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="822" y="176" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Distance array init...</text>
+<rect x="32" y="234" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="117" y="266" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Skip relaxation if ...</text>
+<rect x="32" y="324" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="117" y="356" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Supports negative e...</text>
+<rect x="32" y="414" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="117" y="446" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Unreachable vertice...</text>
+<rect x="32" y="504" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="117" y="536" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Shortest distances ...</text>
+<rect x="737" y="234" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="822" y="266" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Time O(V + E)</text>
+<rect x="32" y="594" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="117" y="626" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Pitfall: −1 sentine...</text>
+<rect x="32" y="684" width="170" height="54" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text x="117" y="716" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#1e293b">Avoid INT_MAX overf...</text>
+</svg>

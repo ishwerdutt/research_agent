@@ -1,0 +1,143 @@
+:root {
+  --bg: #0b0e14;
+  --surface: #131822;
+  --surface-alt: #181f2c;
+  --border: #263044;
+  --text: #e5e7eb;
+  --muted: #9ca3af;
+  --accent: #d97706;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+button,
+select {
+  background: #1e293b;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.32rem 0.6rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #111827;
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.55rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  gap: 0.75rem;
+}
+
+.brand {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.brand span {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.segmented {
+  display: inline-flex;
+}
+
+.segmented button.active {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.banner {
+  background: #2d2418;
+  border-bottom: 1px solid #926c24;
+  padding: 0.4rem 0.9rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  color: #fde68a;
+}
+
+.workspace-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.05fr 1.25fr 1fr;
+}
+
+.panel {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.panel:last-child {
+  border-right: none;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  gap: 0.5rem;
+}
+
+.panel-header h2 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.empty,
+.muted {
+  color: var(--muted);
+  font-size: 0.84rem;
+  padding: 0.8rem;
+  margin: 0;
+}
+
+.error {
+  color: #fca5a5;
+  padding: 0.8rem;
+}

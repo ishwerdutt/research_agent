@@ -53,6 +53,16 @@ pub fn run() {
             commands::read_project_file,
             commands::write_project_file,
             commands::read_project_file_base64,
+            commands::kg_ingest_paper,
+            commands::kg_neighborhood,
+            commands::kg_expand_node,
+            commands::kg_search,
+            commands::kg_find_path,
+            commands::kg_explain_entity,
+            commands::kg_list_merges,
+            commands::kg_decide_merge,
+            commands::kg_paper_highlights,
+            commands::kg_paper_citations,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Athena Tauri application");

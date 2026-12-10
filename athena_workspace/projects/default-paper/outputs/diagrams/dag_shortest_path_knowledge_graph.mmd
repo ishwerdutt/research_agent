@@ -1,0 +1,51 @@
+flowchart LR
+    subgraph grp_1["Source"]
+        paper["Paper: Shortest Path in a Directed Acyclic Graph (DAG)"]
+    end
+    subgraph grp_2["Problem"]
+        problem["Problem: distances from source to every vertex; unreachable → −1"]
+        input["Weighted directed acyclic graph (V vertices, E edges)"]
+        source["Source vertex (typically 0)"]
+    end
+    subgraph grp_3["Method"]
+        topo["Topological ordering"]
+        dfs["DFS-based topological sort"]
+        relax["Relax outgoing edges in topological order"]
+    end
+    subgraph grp_4["State"]
+        dist["Distance array initialized to ∞; source distance = 0"]
+    end
+    subgraph grp_5["Correctness"]
+        guard["Skip relaxation if dist[u] = ∞"]
+    end
+    subgraph grp_6["Property"]
+        negative["Supports negative edge weights (DAG has no cycles)"]
+    end
+    subgraph grp_7["Output"]
+        unreach["Unreachable vertices retain ∞; convert to −1"]
+        output["Shortest distances from source"]
+    end
+    subgraph grp_8["Analysis"]
+        complexity["Time O(V + E)"]
+    end
+    subgraph grp_9["Implementation"]
+        pitfall["Pitfall: −1 sentinel during relaxation; use ∞ sentinel"]
+        overflow["Avoid INT_MAX overflow; use a safe finite sentinel (e.g. 1e9)"]
+    end
+    paper -->|"addresses"| problem
+    problem -->|"given"| input
+    problem -->|"starts at"| source
+    input -->|"acyclic structure permits"| topo
+    topo -->|"computed by"| dfs
+    dfs -->|"produces"| topo
+    topo -->|"orders processing for"| relax
+    dist -->|"tracks candidates"| relax
+    source -->|"initialize dist[source] = 0"| dist
+    guard -->|"prevents unreachable propagation"| relax
+    relax -->|"correct for"| negative
+    relax -->|"leaves unreachable unchanged"| unreach
+    unreach -->|"convert sentinel to −1"| output
+    relax -->|"computes"| output
+    input -->|"algorithm cost"| complexity
+    pitfall -->|"motivates"| dist
+    overflow -->|"informs sentinel choice"| dist

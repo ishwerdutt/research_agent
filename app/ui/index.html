@@ -467,6 +467,14 @@
                 </div>
 
                 <div id="reader-sections-wrap" class="hidden flex-1 overflow-y-auto p-gutter-xl flex flex-col items-center gap-gutter-md"></div>
+
+                <div
+                  id="reader-kg-strip"
+                  class="shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-md py-gutter-xs flex items-center gap-gutter-sm overflow-x-auto"
+                >
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 uppercase tracking-wider">KG Concepts &amp; Citations:</span>
+                  <div id="reader-kg-concepts" class="flex items-center gap-gutter-xs flex-wrap"></div>
+                </div>
               </div>
             </div>
           </main>
@@ -653,42 +661,122 @@
             </div>
           </main>
 
-          <!-- Screen 7: Knowledge Workspace -->
-          <main id="view-knowledge" class="workspace-view hidden flex-1 flex min-w-0 min-h-0 overflow-hidden">
-            <aside
-              aria-label="Indexed sections and concepts"
-              class="w-60 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant p-gutter-md overflow-y-auto flex flex-col gap-gutter-md"
-            >
-              <div class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-xs">
-                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Sections &amp; Concepts</span>
-                <span id="knowledge-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">0</span>
+          <!-- Screen 7: Interactive Research Knowledge Graph -->
+          <main id="view-knowledge" class="workspace-view hidden flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+            <!-- Top KG Toolbar -->
+            <div class="px-gutter-md py-gutter-xs bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm flex-wrap shrink-0">
+              <div class="flex items-center gap-gutter-sm flex-wrap">
+                <div class="inline-flex rounded border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
+                  <button id="btn-kg-view-paper" type="button" class="px-gutter-sm h-7 text-label-sm bg-accent text-white">Paper View</button>
+                  <button id="btn-kg-view-global" type="button" class="px-gutter-sm h-7 text-label-sm bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant">Global View</button>
+                </div>
+                <button id="btn-kg-ingest-active" type="button" class="px-gutter-sm h-7 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container text-label-sm font-label">
+                  Build KG for Paper
+                </button>
+                <label class="inline-flex items-center gap-1.5 px-2 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer select-none">
+                  <input id="chk-kg-mentions" type="checkbox" class="rounded border-light-outline-variant text-accent focus:ring-accent" />
+                  <span>Show Mentions</span>
+                </label>
+                <select id="sel-kg-layout" class="h-7 px-2 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-label-sm">
+                  <option value="cose">Force Layout</option>
+                  <option value="breadthfirst">Hierarchy</option>
+                  <option value="concentric">Radial</option>
+                </select>
+                <span id="kg-status-badge" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ready</span>
               </div>
-              <div id="knowledge-concepts-list" class="flex flex-col gap-gutter-xs"></div>
-            </aside>
 
-            <div class="flex-1 p-page-margin overflow-y-auto flex flex-col gap-gutter-xl">
-              <div class="flex items-start justify-between gap-gutter-md">
-                <div class="flex flex-col gap-gutter-xs min-w-0">
-                  <span id="knowledge-source-badge" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">Knowledge Base</span>
-                  <h1 id="knowledge-concept-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Select a section or concept</h1>
+              <div class="flex items-center gap-gutter-xs flex-wrap">
+                <input
+                  id="kg-search-input"
+                  type="search"
+                  placeholder="Search entities..."
+                  class="w-40 h-7 px-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
+                />
+                <button id="btn-kg-search" type="button" class="px-gutter-sm h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-sm">Search</button>
+                <button id="btn-kg-merges" type="button" class="px-gutter-sm h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-sm">
+                  Merges (<span id="kg-merge-count">0</span>)
+                </button>
+                <button id="btn-kg-toggle-explorer" type="button" class="px-gutter-sm h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-sm">
+                  Explorer
+                </button>
+              </div>
+            </div>
+
+            <!-- Entity Type Filter Strip + Stats -->
+            <div class="px-gutter-md py-1.5 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm shrink-0">
+              <div id="kg-entity-filters" class="flex items-center gap-gutter-xs flex-wrap"></div>
+              <span id="kg-graph-stats" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">0 nodes · 0 edges</span>
+            </div>
+
+            <!-- Main 2-Pane Interactive Graph + Contextual Explorer -->
+            <div class="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+              <!-- Center: Cytoscape.js Graph Canvas -->
+              <div class="flex-1 relative min-w-0 min-h-0 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest kg-grid-bg">
+                <div id="kg-cy-canvas" class="w-full h-full"></div>
+                <div id="kg-empty-overlay" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none p-gutter-lg text-center">
+                  <div class="bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/95 border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg max-w-md shadow-sm">
+                    <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Knowledge Graph Empty</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                      Import a PDF paper and click <strong>Build KG for Paper</strong> (or ask the assistant to build the knowledge graph).
+                    </p>
+                  </div>
+                </div>
+                <div class="absolute bottom-3 left-3 flex items-center gap-gutter-xs">
+                  <button id="btn-kg-zoom-in" type="button" title="Zoom In" class="w-7 h-7 rounded bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/95 border border-light-outline-variant dark:border-dark-outline-variant text-label-md shadow-sm">+</button>
+                  <button id="btn-kg-zoom-out" type="button" title="Zoom Out" class="w-7 h-7 rounded bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/95 border border-light-outline-variant dark:border-dark-outline-variant text-label-md shadow-sm">−</button>
+                  <button id="btn-kg-fit" type="button" class="px-gutter-sm h-7 rounded bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/95 border border-light-outline-variant dark:border-dark-outline-variant text-label-sm shadow-sm">Fit</button>
+                  <button id="btn-kg-expand" type="button" class="hidden px-gutter-sm h-7 rounded bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/95 border border-light-outline-variant dark:border-dark-outline-variant text-label-sm shadow-sm">Expand</button>
+                  <button id="btn-kg-collapse" type="button" class="hidden px-gutter-sm h-7 rounded bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/95 border border-light-outline-variant dark:border-dark-outline-variant text-label-sm shadow-sm">Collapse</button>
+                  <button id="btn-kg-clear-selection" type="button" class="hidden px-gutter-sm h-7 rounded bg-light-surface-container-lowest/95 dark:bg-dark-surface-container/95 border border-light-outline-variant dark:border-dark-outline-variant text-label-sm shadow-sm">Reset Focus</button>
+                  <button id="btn-kg-load-more" type="button" class="hidden px-gutter-sm h-7 rounded bg-accent text-white text-label-sm shadow-sm">Load More</button>
                 </div>
               </div>
 
-              <section class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
-                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Extracted Content</h2>
-                <p id="knowledge-concept-body" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-wrap"></p>
-              </section>
+              <!-- Right: Collapsible Contextual Explorer -->
+              <aside
+                id="kg-explorer"
+                aria-label="Contextual Knowledge Explorer"
+                class="w-80 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant p-gutter-md overflow-y-auto flex flex-col gap-gutter-md"
+              >
+                <div class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-xs">
+                  <span id="kg-node-type-badge" class="font-mono text-mono-sm text-accent uppercase">Explorer</span>
+                  <span id="kg-node-id-badge" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-[160px]"></span>
+                </div>
+                <h2 id="kg-node-title" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Browse Graph Entities</h2>
+                <p id="kg-node-aliases" class="hidden font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"></p>
+                <p id="kg-node-desc" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-wrap">Click any node in the graph or choose an entity below to inspect relationships, evidence, and passages.</p>
 
-              <section class="grid grid-cols-2 gap-gutter-lg">
-                <div class="flex flex-col gap-gutter-sm">
-                  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Linked Papers &amp; Pages</h2>
-                  <div id="knowledge-linked-papers" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant"></div>
+                <div id="kg-directory-box" class="flex flex-col gap-gutter-xs"></div>
+
+                <div id="kg-paper-stub-box" class="hidden p-gutter-sm rounded border border-amber-500/50 bg-amber-500/10 flex flex-col gap-gutter-xs">
+                  <span id="kg-paper-stub-meta" class="font-body text-body-sm"></span>
+                  <button id="btn-kg-ingest-stub" type="button" class="px-gutter-sm h-7 rounded bg-accent text-white text-label-sm self-start">Ingest Cited Paper</button>
                 </div>
-                <div class="flex flex-col gap-gutter-sm">
-                  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Implementations &amp; Verification</h2>
-                  <div id="knowledge-linked-code" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant"></div>
+
+                <div id="kg-actions-box" class="hidden flex flex-col gap-gutter-xs">
+                  <div class="flex gap-gutter-xs">
+                    <input id="kg-explain-input" type="text" placeholder="Ask about this entity..." class="flex-1 h-7 px-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-body-sm" />
+                    <button id="btn-kg-explain" type="button" class="px-gutter-sm h-7 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container text-label-sm">Explain</button>
+                  </div>
+                  <div class="flex gap-gutter-xs">
+                    <input id="kg-path-target" type="text" placeholder="Target node ID for path..." class="flex-1 h-7 px-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-body-sm font-mono text-mono-sm" />
+                    <button id="btn-kg-path" type="button" class="px-gutter-sm h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-sm">Find Path</button>
+                  </div>
                 </div>
-              </section>
+
+                <div id="kg-uncertainty-box" class="hidden p-gutter-sm rounded border border-amber-500/40 bg-amber-500/10 text-body-sm flex flex-col gap-1"></div>
+                <div id="kg-synthesis-box" class="hidden p-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-body-sm flex flex-col gap-1"></div>
+
+                <div id="kg-facts-section" class="hidden flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Verified Graph Facts</span>
+                  <div id="kg-facts-list" class="flex flex-col gap-gutter-xs"></div>
+                </div>
+
+                <div id="kg-passages-section" class="hidden flex flex-col gap-gutter-xs">
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">Supporting Passages</span>
+                  <div id="kg-passages-list" class="flex flex-col gap-gutter-xs"></div>
+                </div>
+              </aside>
             </div>
           </main>
 
@@ -885,6 +973,18 @@
       </div>
     </div>
 
+    <!-- Modal: KG Ambiguous Entity Merge Review -->
+    <div id="modal-kg-merges" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <div class="w-full max-w-xl max-h-[80vh] overflow-y-auto rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-lg">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Ambiguous Entity Merge Review</h2>
+          <button type="button" data-close-modal="modal-kg-merges" class="h-7 px-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant text-label-sm">Close</button>
+        </div>
+        <div id="kg-merges-list" class="flex flex-col gap-gutter-sm"></div>
+      </div>
+    </div>
+
+    <script src="vendor/cytoscape.min.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

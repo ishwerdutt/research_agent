@@ -554,3 +554,45 @@ def test_coding_subgraph_includes_existing_source_code_in_prompts(tmp_path: Path
     assert len(client.prompts) == 2
     assert "def shortest_paths_dag(graph: dict[str, dict[str, float]], source: str)" in client.prompts[0][1]
     assert "def shortest_paths_dag(graph: dict[str, dict[str, float]], source: str)" in client.prompts[1][1]
+
+
+def test_proposed_file_patch_rejects_blank_path_and_infers_tests_prefix(tmp_path: Path) -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="blank"):
+        ProposedFilePatch(path="   ", content="x = 1")
+
+    workspace = tmp_path / "infer_ws"
+    (workspace / "source").mkdir(parents=True)
+    (workspace / "tests").mkdir(parents=True)
+
+    registry, dispatcher = _make_coding_tools(
+        workspace,
+        [_PytestOutput(passed=True, total=1, passed_count=1, failed_count=0, output="1 passed")],
+        [],
+    )
+    client = _ScriptedCodingClient(
+        [
+            ImplementationPlan(summary="Infer is_test"),
+            CodeGenerationOutput(
+                files=[
+                    ProposedFilePatch(path="tests/test_auto.py", content="def test_ok(): pass", is_test=False),
+                ]
+            ),
+        ]
+    )
+    graph = build_coding_subgraph(
+        client,
+        dispatcher=dispatcher,
+        registry=registry,
+        checkpointer=create_sqlite_checkpointer(tmp_path / "infer.sqlite"),
+    )
+    cfg = {"configurable": {"thread_id": "infer-1"}}
+    graph.invoke({"user_input": "Add test", "workspace_root": str(workspace)}, config=cfg)
+    resumed = graph.invoke(Command(resume={"approved": True}), config=cfg)
+
+    assert resumed["verification_report"]["passed"] is True
+    assert resumed["proposed_files"][0]["is_test"] is True
+    pytest_traces = [t for t in resumed["traces"] if t["tool_name"] == "run_pytest"]
+    assert pytest_traces[-1]["arguments"]["paths"] == ["tests/test_auto.py"]

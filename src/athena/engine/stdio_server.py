@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from athena.core.events import AthenaEvent
 from athena.core.harness.errors import AthenaError
 from athena.desktop.services.agent_service import AgentService
+from athena.engine.kg_bridge import EngineKGBridge
 from athena.memory import EvidenceStore
 from athena.engine.protocol import (
     ENGINE_PROTOCOL_VERSION,
@@ -35,6 +36,7 @@ class EngineServer:
         input_stream: TextIO | None = None,
         output_stream: TextIO | None = None,
         emit_ready: bool = True,
+        kg_bridge: EngineKGBridge | None = None,
     ) -> None:
         self._service = service
         self._input = input_stream if input_stream is not None else sys.stdin
@@ -45,6 +47,12 @@ class EngineServer:
         self._sub_id: str | None = None
         self._event_queue: queue.Queue[AthenaEvent] | None = None
         self._event_thread: threading.Thread | None = None
+        self._kg = kg_bridge
+
+    def _get_kg(self) -> EngineKGBridge:
+        if self._kg is not None:
+            return self._kg
+        return self._service.get_kg_bridge()
 
     def serve(self) -> int:
         """Process NDJSON requests until EOF or shutdown, streaming EventBus events."""
@@ -278,6 +286,50 @@ class EngineServer:
                 thread_id=thread_id,
             )
             return {"turn": serialize_turn_result(result)}, False
+
+        if method == "kg_ingest_paper":
+            project_id = _require_str(params, "project_id")
+            pdf_path = _require_str(params, "pdf_path")
+            return self._get_kg().ingest_paper(
+                project_id=project_id,
+                pdf_path=pdf_path,
+                document_id=params.get("document_id"),
+            ), False
+
+        if method == "kg_neighborhood":
+            return self._get_kg().neighborhood(params), False
+
+        if method == "kg_expand_node":
+            _require_str(params, "node_id")
+            return self._get_kg().expand_node(params), False
+
+        if method == "kg_search":
+            return self._get_kg().search(params), False
+
+        if method == "kg_find_path":
+            _require_str(params, "source_id")
+            _require_str(params, "target_id")
+            return self._get_kg().find_path(params), False
+
+        if method == "kg_explain_entity":
+            _require_str(params, "entity_id")
+            return self._get_kg().explain_entity(params), False
+
+        if method == "kg_list_merges":
+            return self._get_kg().list_merges(), False
+
+        if method == "kg_decide_merge":
+            merge_id = _require_str(params, "merge_id")
+            decision = _require_str(params, "decision")
+            return self._get_kg().decide_merge(merge_id=merge_id, decision=decision), False
+
+        if method == "kg_paper_highlights":
+            document_id = _require_str(params, "document_id")
+            return self._get_kg().paper_highlights(document_id), False
+
+        if method == "kg_paper_citations":
+            document_id = _require_str(params, "document_id")
+            return self._get_kg().paper_citations(document_id), False
 
         raise ValueError(f"Unsupported engine method: {method!r}")
 

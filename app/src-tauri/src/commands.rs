@@ -288,6 +288,174 @@ pub async fn read_project_file_base64(
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
+#[tauri::command]
+pub async fn kg_ingest_paper(
+    state: State<'_, AppState>,
+    project_id: String,
+    pdf_path: String,
+    document_id: Option<String>,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call(
+            "kg_ingest_paper",
+            serde_json::json!({
+                "project_id": project_id,
+                "pdf_path": pdf_path,
+                "document_id": document_id,
+            }),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_neighborhood(
+    state: State<'_, AppState>,
+    params: Value,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call("kg_neighborhood", params)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_expand_node(
+    state: State<'_, AppState>,
+    params: Value,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call("kg_expand_node", params)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_search(
+    state: State<'_, AppState>,
+    query: String,
+    entity_types: Option<Vec<String>>,
+    limit: Option<usize>,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call(
+            "kg_search",
+            serde_json::json!({
+                "query": query,
+                "entity_types": entity_types.unwrap_or_default(),
+                "limit": limit.unwrap_or(20),
+            }),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_find_path(
+    state: State<'_, AppState>,
+    source_id: String,
+    target_id: String,
+    max_hops: Option<usize>,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call(
+            "kg_find_path",
+            serde_json::json!({
+                "source_id": source_id,
+                "target_id": target_id,
+                "max_hops": max_hops.unwrap_or(4),
+            }),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_explain_entity(
+    state: State<'_, AppState>,
+    entity_id: String,
+    question: Option<String>,
+    paper_id: Option<String>,
+    synthesize: Option<bool>,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call(
+            "kg_explain_entity",
+            serde_json::json!({
+                "entity_id": entity_id,
+                "question": question,
+                "paper_id": paper_id,
+                "synthesize": synthesize.unwrap_or(true),
+            }),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_list_merges(state: State<'_, AppState>) -> Result<Value, String> {
+    state
+        .engine
+        .call("kg_list_merges", serde_json::json!({}))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_decide_merge(
+    state: State<'_, AppState>,
+    merge_id: String,
+    decision: String,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call(
+            "kg_decide_merge",
+            serde_json::json!({
+                "merge_id": merge_id,
+                "decision": decision,
+            }),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_paper_highlights(
+    state: State<'_, AppState>,
+    document_id: String,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call(
+            "kg_paper_highlights",
+            serde_json::json!({ "document_id": document_id }),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn kg_paper_citations(
+    state: State<'_, AppState>,
+    document_id: String,
+) -> Result<Value, String> {
+    state
+        .engine
+        .call(
+            "kg_paper_citations",
+            serde_json::json!({ "document_id": document_id }),
+        )
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
