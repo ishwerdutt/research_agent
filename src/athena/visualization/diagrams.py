@@ -208,9 +208,10 @@ def render_diagram_svg(spec: ArchitectureDiagramSpec) -> str:
             f'<rect x="{x}" y="{y}" width="{box_w}" height="{box_h}" rx="8" '
             'fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />'
         )
-        label = html.escape(node.label)
-        if len(label) > 22:
-            label = label[:19] + "..."
+        raw_label = node.label
+        if len(raw_label) > 22:
+            raw_label = raw_label[:19] + "..."
+        label = html.escape(raw_label)
         svg_parts.append(
             f'<text x="{x + box_w // 2}" y="{y + box_h // 2 + 5}" text-anchor="middle" '
             f'font-family="sans-serif" font-size="12" fill="#1e293b">{label}</text>'

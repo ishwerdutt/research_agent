@@ -1,6 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
-import json
+import hashlib
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -11,23 +11,15 @@ from langgraph.types import Command
 from athena.config import AthenaConfig
 from athena.core.events import AthenaEvent, EventBus, EventType
 from athena.kg.config import KGConfig, build_kg_chat_model
-from athena.kg.extraction import (
-    StructuredEntityExtractor,
-    StructuredRelationshipExtractor,
-)
 from athena.kg.intelligence import ContextualExplainer
-from athena.kg.parsing import DocumentIngestionLoader, GrobidClient
-from athena.kg.resolution import (
-    AcademicMetadataClient,
-    CitationPurposeClassifier,
-    CitationResolver,
-    EntityResolver,
-)
-from athena.kg.schemas import KGEdge, KGNode, PaperNode, RelationshipType
+from athena.kg.schemas import PaperNode, RelationshipType
 from athena.kg.storage.repositories import InMemoryKGStore
-from athena.kg.validation import EvidenceValidator
-from athena.kg.workflow import IngestionDependencies, build_ingestion_graph
-from athena.research.models import DocumentChunk
+from athena.kg.storage.snapshot import (
+    build_ingestion_dependencies,
+    load_kg_snapshot,
+    save_kg_snapshot,
+)
+from athena.kg.workflow import build_ingestion_graph
 
 
 class EngineKGBridge:
@@ -41,12 +33,18 @@ class EngineKGBridge:
         kg_config: KGConfig | None = None,
         event_bus: EventBus | None = None,
         llm: Any | None = None,
+        store: InMemoryKGStore | None = None,
+        snapshot_path: Path | None = None,
     ) -> None:
+        self._workspace_base_dir = Path(workspace_base_dir).resolve()
         self._kg_config = kg_config or KGConfig()
-        self._snapshot_path = workspace_base_dir / "kg_store.json"
+        self._snapshot_path = snapshot_path or (self._workspace_base_dir / "kg_store.json")
         self._event_bus = event_bus
-        self._store = InMemoryKGStore()
-        self._load_snapshot()
+        if store is not None:
+            self._store = store
+        else:
+            self._store = InMemoryKGStore()
+            self._load_snapshot()
 
         if llm is None:
             llm = build_kg_chat_model(
@@ -56,30 +54,10 @@ class EngineKGBridge:
                 timeout=athena_config.request_timeout_seconds,
             )
 
-        grobid = (
-            GrobidClient(self._kg_config.grobid_url)
-            if self._kg_config.use_grobid
-            else None
-        )
-        loader = DocumentIngestionLoader(
-            grobid_client=grobid, use_grobid=self._kg_config.use_grobid
-        )
-        deps = IngestionDependencies(
-            loader=loader,
-            entity_extractor=StructuredEntityExtractor(llm),
-            relationship_extractor=StructuredRelationshipExtractor(llm),
-            entity_resolver=EntityResolver(catalog=self._store, llm=llm),
-            citation_resolver=CitationResolver(
-                paper_lookup=self._store,
-                metadata_client=AcademicMetadataClient(
-                    s2_api_key=self._kg_config.semantic_scholar_api_key,
-                    crossref_mailto=self._kg_config.crossref_mailto,
-                    cache=self._store,
-                ),
-                purpose_classifier=CitationPurposeClassifier(llm=llm),
-            ),
-            evidence_validator=EvidenceValidator(),
-            persister=self._store,
+        deps = build_ingestion_dependencies(
+            store=self._store,
+            kg_config=self._kg_config,
+            llm=llm,
         )
         self._checkpointer = MemorySaver()
         self._graph = build_ingestion_graph(deps, checkpointer=self._checkpointer)
@@ -95,35 +73,55 @@ class EngineKGBridge:
         document_id: str | None = None,
     ) -> dict[str, Any]:
         """Run the 9-stage LangGraph ingestion pipeline synchronously for the stdio engine."""
-        doc_id = document_id or Path(pdf_path).stem
+        resolved_pdf = Path(pdf_path).resolve()
+        if not resolved_pdf.is_file():
+            raise FileNotFoundError(f"PDF file not found: '{pdf_path}'.")
+        if resolved_pdf.suffix.lower() != ".pdf":
+            raise ValueError("Only PDF files are supported.")
+        header = resolved_pdf.read_bytes()[:5]
+        if header != b"%PDF-":
+            raise ValueError("File is not a valid PDF document.")
+        sha256 = hashlib.sha256(resolved_pdf.read_bytes()).hexdigest()
+
+        doc_id = document_id or resolved_pdf.stem
         job_id = str(uuid4())
         self._store.documents[doc_id] = {
             "id": doc_id,
+            "sha256": sha256,
             "project_id": project_id,
-            "filename": Path(pdf_path).name,
-            "storage_path": pdf_path,
-            "title": Path(pdf_path).stem,
+            "filename": resolved_pdf.name,
+            "storage_path": str(resolved_pdf),
+            "title": resolved_pdf.stem,
             "ingest_status": "processing",
             "last_job_id": job_id,
         }
-        result = asyncio.run(
-            self._run_graph(
-                job_id=job_id,
-                doc_id=doc_id,
-                payload={
-                    "job_id": job_id,
-                    "document_id": doc_id,
-                    "file_path": pdf_path,
-                },
+        try:
+            result = asyncio.run(
+                self._run_graph(
+                    job_id=job_id,
+                    doc_id=doc_id,
+                    payload={
+                        "job_id": job_id,
+                        "document_id": doc_id,
+                        "file_path": str(resolved_pdf),
+                    },
+                )
             )
-        )
+        except Exception as exc:
+            self._store.documents[doc_id]["ingest_status"] = "failed"
+            self._store.documents[doc_id]["error_message"] = str(exc)
+            raise
         self._save_snapshot()
         return result
 
     def decide_merge(self, *, merge_id: str, decision: str) -> dict[str, Any]:
+        if decision not in {"approved_merge", "rejected_new_entity"}:
+            raise ValueError(f"Invalid merge decision: {decision!r}")
         merge = self._store.pending_merges.get(merge_id)
         if merge is None:
             raise KeyError(f"Unknown merge_id '{merge_id}'")
+        if merge.get("decision") != "pending":
+            raise ValueError(f"Merge '{merge_id}' was already decided ({merge.get('decision')}).")
         merge["decision"] = decision
         merge["decided_at"] = datetime.now(UTC).isoformat()
 
@@ -152,7 +150,7 @@ class EngineKGBridge:
 
     def neighborhood(self, params: dict[str, Any]) -> dict[str, Any]:
         cursor = params.get("cursor")
-        offset = int(cursor) if isinstance(cursor, str) and cursor.isdigit() else 0
+        offset = int(cursor) if isinstance(cursor, str) and cursor.isascii() and cursor.isdigit() else 0
         et = params.get("entity_types") or []
         rt = params.get("relationship_types") or []
         return asyncio.run(
@@ -371,43 +369,7 @@ class EngineKGBridge:
             )
 
     def _save_snapshot(self) -> None:
-        self._snapshot_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "nodes": [n.model_dump(mode="json") for n in self._store.nodes.values()],
-            "edges": [e.model_dump(mode="json") for e in self._store.edges.values()],
-            "documents": self._store.documents,
-            "chunks_by_doc": {
-                doc_id: [c.model_dump(mode="json") for c in chunks]
-                for doc_id, chunks in self._store.chunks_by_doc.items()
-            },
-            "pending_merges": self._store.pending_merges,
-        }
-        self._snapshot_path.write_text(json.dumps(payload), encoding="utf-8")
+        save_kg_snapshot(self._store, self._snapshot_path)
 
     def _load_snapshot(self) -> None:
-        if not self._snapshot_path.is_file():
-            return
-        try:
-            data = json.loads(self._snapshot_path.read_text(encoding="utf-8"))
-        except Exception:
-            return
-        for raw_node in data.get("nodes", []):
-            if raw_node.get("entity_type") == "Paper":
-                if not str(raw_node.get("title") or "").strip():
-                    raw_node = {
-                        **raw_node,
-                        "title": raw_node.get("canonical_name") or "Untitled Paper",
-                    }
-                node: KGNode = PaperNode.model_validate(raw_node)
-            else:
-                node = KGNode.model_validate(raw_node)
-            self._store.nodes[node.id] = node
-        for raw_edge in data.get("edges", []):
-            edge = KGEdge.model_validate(raw_edge)
-            self._store.edges[edge.id] = edge
-        self._store.documents = dict(data.get("documents", {}))
-        self._store.pending_merges = dict(data.get("pending_merges", {}))
-        for doc_id, raw_chunks in data.get("chunks_by_doc", {}).items():
-            self._store.chunks_by_doc[doc_id] = [
-                DocumentChunk.model_validate(c) for c in raw_chunks
-            ]
+        load_kg_snapshot(self._store, self._snapshot_path)

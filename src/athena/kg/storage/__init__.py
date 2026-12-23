@@ -13,6 +13,11 @@ from athena.kg.storage.qdrant_schema import (
     QdrantStorage,
 )
 from athena.kg.storage.repositories import InMemoryKGStore, Neo4jKGRepository
+from athena.kg.storage.snapshot import (
+    build_ingestion_dependencies,
+    load_kg_snapshot,
+    save_kg_snapshot,
+)
 
 __all__ = [
     "InMemoryKGStore",
@@ -24,6 +29,9 @@ __all__ = [
     "QDRANT_COLLECTION_SPECS",
     "QdrantCollectionSpec",
     "QdrantStorage",
+    "build_ingestion_dependencies",
     "build_upsert_edge_cypher",
     "build_upsert_node_cypher",
+    "load_kg_snapshot",
+    "save_kg_snapshot",
 ]

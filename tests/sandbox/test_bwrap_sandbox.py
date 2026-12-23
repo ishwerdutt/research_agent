@@ -88,6 +88,13 @@ def test_artifact_collector_detects_new_and_updated_files(tmp_path: Path) -> Non
     (ws.outputs_dir / "heatmap.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     (ws.artifacts_dir / "summary.json").write_text('{"ok": true}', encoding="utf-8")
     (ws.outputs_dir / "run.log").write_text("done\n", encoding="utf-8")
+    # SQLite DBs, WAL/SHM sidecars, and prior execution_* bundles must be ignored
+    (ws.outputs_dir / "checkpoints.sqlite").write_bytes(b"sqlite")
+    (ws.outputs_dir / "checkpoints.sqlite-wal").write_bytes(b"wal")
+    (ws.outputs_dir / "evidence.sqlite-shm").write_bytes(b"shm")
+    exec_dir = ws.outputs_dir / "execution_prev123"
+    exec_dir.mkdir()
+    (exec_dir / "stdout.log").write_text("old\n", encoding="utf-8")
 
     collected = collector.collect(ws.root, before)
     by_path = {item.path: item for item in collected}

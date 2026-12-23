@@ -1,5 +1,6 @@
 import re
 from typing import Sequence
+import unicodedata
 
 from pydantic import BaseModel, Field
 
@@ -7,23 +8,84 @@ from athena.kg.schemas import ExtractedEntity, ExtractedRelationship
 from athena.research.models import PaperPage
 
 _HYPHEN_WRAP_RE = re.compile(r"-\s*\n\s*")
-_NON_ALNUM_SPACE_RE = re.compile(r"[^\w\s-]")
+_NON_EVIDENCE_PUNCT_RE = re.compile(r"[^\w\s%+\-−<>=.,/]")
+_STOP_WORDS = frozenset(
+    {
+        "the", "and", "for", "that", "this", "with", "from", "are", "was", "were",
+        "been", "being", "have", "has", "had", "into", "over", "than", "then",
+        "when", "where", "which", "while", "who", "whom", "whose", "both", "each",
+        "more", "most", "such", "also", "very", "can", "could", "should", "would",
+        "may", "might", "will", "shall", "our", "their", "its", "his", "her",
+    }
+)
+_NEGATION_WORDS = frozenset({"not", "no", "never", "neither", "nor", "without", "fails", "failed", "cannot"})
+_NUMBER_TOKEN_RE = re.compile(r"[+\-−]?\d+(?:\.\d+)?%?")
 
 
 def normalize_for_evidence_match(text: str) -> str:
-    """Normalize PDF line-wrap hyphens, punctuation spacing, and case for quote verification."""
-    unwrapped = _HYPHEN_WRAP_RE.sub("-", text)
+    """Normalize PDF ligatures, soft hyphens, line-wrap hyphens, and whitespace while keeping math signs/numbers."""
+    normalized = unicodedata.normalize("NFKC", text).replace("\u00ad", "")
+    unwrapped = _HYPHEN_WRAP_RE.sub("", normalized)
     collapsed = " ".join(unwrapped.split()).lower()
-    return _NON_ALNUM_SPACE_RE.sub("", collapsed)
+    collapsed = collapsed.replace("\u2212", "-")
+    return _NON_EVIDENCE_PUNCT_RE.sub("", collapsed)
+
+
+def _content_tokens(text_norm: str) -> list[str]:
+    return [
+        tok
+        for tok in text_norm.split()
+        if tok not in _STOP_WORDS and (len(tok) > 2 or any(ch.isdigit() for ch in tok) or tok in _NEGATION_WORDS)
+    ]
+
+
+def _negation_count(text_norm: str) -> int:
+    return sum(1 for tok in re.findall(r"[a-z']+", text_norm) if tok in _NEGATION_WORDS)
+
+
+def _has_leading_negation_flip(quote_norm: str, page_norm: str, match_idx: int) -> bool:
+    prefix = page_norm[max(0, match_idx - 24) : match_idx]
+    prefix_words = re.findall(r"[a-z']+", prefix)[-3:]
+    if any(w in _NEGATION_WORDS for w in prefix_words) and _negation_count(quote_norm) == 0:
+        return True
+    return False
 
 
 def _token_overlap_ratio(quote_norm: str, page_norm: str) -> float:
-    quote_tokens = [tok for tok in quote_norm.split() if len(tok) > 2]
-    if not quote_tokens:
+    quote_tokens = _content_tokens(quote_norm)
+    if len(quote_tokens) < 3:
         return 0.0
-    page_token_set = set(page_norm.split())
-    hits = sum(1 for tok in quote_tokens if tok in page_token_set)
-    return hits / len(quote_tokens)
+    # Require numeric/sign literals present in quote to appear on page verbatim.
+    quote_nums = set(_NUMBER_TOKEN_RE.findall(quote_norm))
+    page_nums = set(_NUMBER_TOKEN_RE.findall(page_norm))
+    if not quote_nums.issubset(page_nums):
+        return 0.0
+    unique_quote = list(dict.fromkeys(quote_tokens))
+    page_tokens = page_norm.split()
+    page_token_set = set(page_tokens)
+    hits = sum(1 for tok in unique_quote if tok in page_token_set)
+    score = hits / len(unique_quote)
+    if score <= 0.0:
+        return 0.0
+    # Guard against negation polarity mismatch against the best local window on the page.
+    if _negation_count(quote_norm) > 0 and _negation_count(page_norm) == 0:
+        return 0.0
+    window = max(len(quote_tokens) * 2, 16)
+    if len(page_tokens) > window:
+        best_local = 0.0
+        for start in range(0, len(page_tokens) - window + 1, max(4, window // 4)):
+            slice_tokens = page_tokens[start : start + window]
+            slice_set = set(slice_tokens)
+            local_hits = sum(1 for tok in unique_quote if tok in slice_set)
+            local_score = local_hits / len(unique_quote)
+            if local_score > best_local:
+                slice_neg = _negation_count(" ".join(slice_tokens))
+                if (_negation_count(quote_norm) > 0) == (slice_neg > 0):
+                    best_local = local_score
+        return best_local
+    if (_negation_count(quote_norm) > 0) != (_negation_count(page_norm) > 0):
+        return 0.0
+    return score
 
 
 class RejectedRelationship(BaseModel):
@@ -47,13 +109,17 @@ class EvidenceValidator:
         self,
         *,
         min_confidence: float = 0.45,
+        min_inferred_confidence: float = 0.65,
         min_token_overlap: float = 0.85,
     ) -> None:
         if not 0.0 <= min_confidence <= 1.0:
             raise ValueError("min_confidence must be between 0.0 and 1.0")
+        if not 0.0 <= min_inferred_confidence <= 1.0:
+            raise ValueError("min_inferred_confidence must be between 0.0 and 1.0")
         if not 0.0 <= min_token_overlap <= 1.0:
             raise ValueError("min_token_overlap must be between 0.0 and 1.0")
         self._min_confidence = min_confidence
+        self._min_inferred_confidence = min_inferred_confidence
         self._min_token_overlap = min_token_overlap
 
     def validate(
@@ -93,11 +159,14 @@ class EvidenceValidator:
                 )
                 continue
 
-            if rel.confidence < self._min_confidence:
+            threshold = (
+                self._min_inferred_confidence if rel.is_inferred else self._min_confidence
+            )
+            if rel.confidence < threshold:
                 rejected.append(
                     RejectedRelationship(
                         relationship=rel,
-                        reason=f"Confidence {rel.confidence:.2f} below threshold {self._min_confidence:.2f}.",
+                        reason=f"Confidence {rel.confidence:.2f} below threshold {threshold:.2f}.",
                     )
                 )
                 continue
@@ -150,7 +219,8 @@ class EvidenceValidator:
         ]
         for page_num in ordered_pages:
             page_text = normalized_pages.get(page_num, "")
-            if quote_norm in page_text:
+            idx = page_text.find(quote_norm)
+            if idx != -1 and not _has_leading_negation_flip(quote_norm, page_text, idx):
                 return page_num
 
         # 2. High token-overlap fallback (handles minor OCR/formatting artifacts)

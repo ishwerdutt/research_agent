@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol, Sequence, TypedDict
 
 from athena.kg.extraction import StructuredEntityExtractor, StructuredRelationshipExtractor
@@ -47,6 +48,8 @@ class IngestionDependencies:
         citation_resolver: CitationResolver,
         evidence_validator: EvidenceValidator,
         persister: GraphPersisterProtocol,
+        max_chunks: int | None = None,
+        on_chunk_progress: Callable[[str, str, int, int], Awaitable[None]] | None = None,
     ) -> None:
         self.loader = loader
         self.entity_extractor = entity_extractor
@@ -55,6 +58,8 @@ class IngestionDependencies:
         self.citation_resolver = citation_resolver
         self.evidence_validator = evidence_validator
         self.persister = persister
+        self.max_chunks = max_chunks
+        self.on_chunk_progress = on_chunk_progress
 
 
 class IngestionState(TypedDict, total=False):

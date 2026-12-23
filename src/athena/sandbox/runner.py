@@ -153,6 +153,7 @@ class SandboxRunner:
             "-o",
             "cache_dir=/tmp/.pytest_cache",
             *extra_args,
+            "--",
             *target_args,
         ]
         req = ExecutionRequest(

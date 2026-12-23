@@ -56,14 +56,51 @@ fn resolve_contained_path(project_root: &str, rel_path: &str) -> Result<PathBuf,
     Ok(candidate)
 }
 
+const MAX_PDF_UPLOAD_BYTES: usize = 50 * 1024 * 1024;
+const MAX_TEXT_WRITE_BYTES: usize = 2 * 1024 * 1024;
+const EDITABLE_ROOT_DIRS: &[&str] = &["source", "tests", "experiments"];
+
+fn ensure_writable_path(project_root: &str, rel_path: &str) -> Result<PathBuf, String> {
+    let root = fs::canonicalize(project_root)
+        .map_err(|e| format!("Invalid project root '{project_root}': {e}"))?;
+    let target = resolve_contained_path(project_root, rel_path)?;
+    let rel = target
+        .strip_prefix(&root)
+        .map_err(|_| format!("Path '{rel_path}' escapes project root"))?;
+    let first = rel
+        .components()
+        .next()
+        .and_then(|c| c.as_os_str().to_str())
+        .unwrap_or("");
+    if !EDITABLE_ROOT_DIRS.contains(&first) {
+        return Err(format!(
+            "Writes are only permitted under {:?}",
+            EDITABLE_ROOT_DIRS
+        ));
+    }
+    let lower_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if lower_name.ends_with(".sqlite")
+        || lower_name.ends_with(".sqlite3")
+        || lower_name.ends_with(".sqlite-wal")
+        || lower_name.ends_with(".sqlite-shm")
+    {
+        return Err("SQLite database files cannot be overwritten".to_string());
+    }
+    Ok(target)
+}
+
 fn collect_tree(root: &Path, dir: &Path) -> Vec<WorkspaceFileEntry> {
     let Ok(read_dir) = fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut entries: Vec<_> = read_dir.filter_map(Result::ok).collect();
     entries.sort_by(|a, b| {
-        let a_dir = a.path().is_dir();
-        let b_dir = b.path().is_dir();
+        let a_dir = a.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        let b_dir = b.file_type().map(|t| t.is_dir()).unwrap_or(false);
         b_dir
             .cmp(&a_dir)
             .then_with(|| a.file_name().cmp(&b.file_name()))
@@ -71,6 +108,13 @@ fn collect_tree(root: &Path, dir: &Path) -> Vec<WorkspaceFileEntry> {
 
     let mut result = Vec::new();
     for entry in entries {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        // Skip symlinks to prevent traversal loops or host directory leaks.
+        if ft.is_symlink() {
+            continue;
+        }
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if name.starts_with('.') || name == "__pycache__" {
@@ -80,7 +124,7 @@ fn collect_tree(root: &Path, dir: &Path) -> Vec<WorkspaceFileEntry> {
             continue;
         };
         let rel_path = rel.to_string_lossy().replace('\\', "/");
-        let is_dir = path.is_dir();
+        let is_dir = ft.is_dir();
         let children = if is_dir {
             collect_tree(root, &path)
         } else {
@@ -211,6 +255,17 @@ pub async fn save_uploaded_paper(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(content_base64.trim())
         .map_err(|e| format!("Invalid base64 payload: {e}"))?;
+    if bytes.len() > MAX_PDF_UPLOAD_BYTES {
+        return Err("Uploaded PDF exceeds maximum allowed size (50 MiB)".to_string());
+    }
+    if !bytes.starts_with(b"%PDF-") {
+        return Err("Uploaded file is not a valid PDF document".to_string());
+    }
+    if let Ok(meta) = fs::symlink_metadata(&dest) {
+        if meta.file_type().is_symlink() {
+            return Err("Refusing to overwrite symlink in paper/".to_string());
+        }
+    }
     fs::write(&dest, bytes).map_err(|e| format!("Failed to save '{base_name}': {e}"))?;
     Ok(dest.to_string_lossy().to_string())
 }
@@ -274,7 +329,10 @@ pub async fn write_project_file(
     rel_path: String,
     content: String,
 ) -> Result<(), String> {
-    let path = resolve_contained_path(&project_root, &rel_path)?;
+    if content.len() > MAX_TEXT_WRITE_BYTES {
+        return Err("File content exceeds maximum allowed size (2 MiB)".to_string());
+    }
+    let path = ensure_writable_path(&project_root, &rel_path)?;
     fs::write(&path, content).map_err(|e| format!("Failed to write '{rel_path}': {e}"))
 }
 

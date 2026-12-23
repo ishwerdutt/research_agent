@@ -1,5 +1,6 @@
 import asyncio
 from typing import Any, Protocol, Sequence
+from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
@@ -166,7 +167,11 @@ class AcademicMetadataClient:
         self._http_client = http_client
 
     async def resolve(
-        self, *, doi: str | None = None, title: str = ""
+        self,
+        *,
+        doi: str | None = None,
+        title: str = "",
+        http_client: httpx.AsyncClient | None = None,
     ) -> ExternalPaperMetadata | None:
         clean_doi = doi.strip() if doi else None
         clean_title = " ".join(title.split())
@@ -185,15 +190,17 @@ class AcademicMetadataClient:
 
         resolved: ExternalPaperMetadata | None = None
         if clean_doi:
-            resolved = await self._fetch_crossref_by_doi(clean_doi)
+            resolved = await self._fetch_crossref_by_doi(clean_doi, http_client=http_client)
             if resolved is None or not resolved.abstract:
-                s2 = await self._fetch_s2_by_doi(clean_doi)
+                s2 = await self._fetch_s2_by_doi(clean_doi, http_client=http_client)
                 if s2 is not None:
                     resolved = self._merge_metadata(resolved, s2)
         elif clean_title:
-            resolved = await self._fetch_s2_by_title(clean_title)
-            if resolved is None:
-                resolved = await self._fetch_crossref_by_title(clean_title)
+            candidate = await self._fetch_s2_by_title(clean_title, http_client=http_client)
+            if candidate is None:
+                candidate = await self._fetch_crossref_by_title(clean_title, http_client=http_client)
+            if candidate is not None and self._title_matches(clean_title, candidate.title):
+                resolved = candidate
 
         if resolved is not None and self._cache is not None:
             await self._cache.set(
@@ -201,41 +208,68 @@ class AcademicMetadataClient:
             )
         return resolved
 
+    @staticmethod
+    def _title_matches(query_title: str, returned_title: str) -> bool:
+        q_toks = set(normalize_entity_name(query_title).split())
+        r_toks = set(normalize_entity_name(returned_title).split())
+        if not q_toks or not r_toks:
+            return False
+        overlap = len(q_toks & r_toks) / len(q_toks | r_toks)
+        return overlap >= 0.6
+
     async def _get_json(
         self,
         url: str,
         *,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        http_client: httpx.AsyncClient | None = None,
     ) -> dict[str, Any] | None:
+        client = http_client or self._http_client
         try:
-            if self._http_client is not None:
-                resp = await self._http_client.get(url, params=params, headers=headers)
+            if client is not None:
+                resp = await client.get(url, params=params, headers=headers)
             else:
-                async with httpx.AsyncClient(timeout=4.0) as client:
-                    resp = await client.get(url, params=params, headers=headers)
+                async with httpx.AsyncClient(timeout=4.0) as tmp_client:
+                    resp = await tmp_client.get(url, params=params, headers=headers)
             if resp.status_code != 200:
                 return None
             return resp.json()
         except httpx.HTTPError:
             return None
 
-    async def _fetch_crossref_by_doi(self, doi: str) -> ExternalPaperMetadata | None:
+    async def _fetch_crossref_by_doi(
+        self, doi: str, *, http_client: httpx.AsyncClient | None = None
+    ) -> ExternalPaperMetadata | None:
         headers = (
             {"User-Agent": f"AthenaKG/0.1 (mailto:{self._crossref_mailto})"}
             if self._crossref_mailto
             else {}
         )
-        data = await self._get_json(f"https://api.crossref.org/works/{doi}", headers=headers)
+        encoded_doi = quote(doi, safe="")
+        data = await self._get_json(
+            f"https://api.crossref.org/works/{encoded_doi}",
+            headers=headers,
+            http_client=http_client,
+        )
         msg = data.get("message") if isinstance(data, dict) else None
         if not isinstance(msg, dict):
             return None
         return self._parse_crossref_work(msg, fallback_doi=doi)
 
-    async def _fetch_crossref_by_title(self, title: str) -> ExternalPaperMetadata | None:
+    async def _fetch_crossref_by_title(
+        self, title: str, *, http_client: httpx.AsyncClient | None = None
+    ) -> ExternalPaperMetadata | None:
+        headers = (
+            {"User-Agent": f"AthenaKG/0.1 (mailto:{self._crossref_mailto})"}
+            if self._crossref_mailto
+            else {}
+        )
         data = await self._get_json(
             "https://api.crossref.org/works",
             params={"query.title": title, "rows": 1},
+            headers=headers,
+            http_client=http_client,
         )
         items = (data or {}).get("message", {}).get("items", [])
         if not items:
@@ -256,7 +290,12 @@ class AcademicMetadataClient:
             if isinstance(a, dict)
         ]
         date_parts = (work.get("published", {}) or work.get("issued", {})).get("date-parts", [[]])
-        year = int(date_parts[0][0]) if date_parts and date_parts[0] else None
+        year: int | None = None
+        if date_parts and date_parts[0]:
+            try:
+                year = int(date_parts[0][0])
+            except (TypeError, ValueError):
+                year = None
         container = work.get("container-title") or []
         return ExternalPaperMetadata(
             title=title,
@@ -268,21 +307,28 @@ class AcademicMetadataClient:
             provider="crossref",
         )
 
-    async def _fetch_s2_by_doi(self, doi: str) -> ExternalPaperMetadata | None:
+    async def _fetch_s2_by_doi(
+        self, doi: str, *, http_client: httpx.AsyncClient | None = None
+    ) -> ExternalPaperMetadata | None:
         headers = {"x-api-key": self._s2_api_key} if self._s2_api_key else {}
+        encoded_doi = quote(doi, safe="")
         data = await self._get_json(
-            f"https://api.semanticscholar.org/graph/v1/paper/DOI:{doi}",
+            f"https://api.semanticscholar.org/graph/v1/paper/DOI:{encoded_doi}",
             params={"fields": _S2_FIELDS},
             headers=headers,
+            http_client=http_client,
         )
         return self._parse_s2_paper(data) if isinstance(data, dict) else None
 
-    async def _fetch_s2_by_title(self, title: str) -> ExternalPaperMetadata | None:
+    async def _fetch_s2_by_title(
+        self, title: str, *, http_client: httpx.AsyncClient | None = None
+    ) -> ExternalPaperMetadata | None:
         headers = {"x-api-key": self._s2_api_key} if self._s2_api_key else {}
         data = await self._get_json(
             "https://api.semanticscholar.org/graph/v1/paper/search",
             params={"query": title, "limit": 1, "fields": _S2_FIELDS},
             headers=headers,
+            http_client=http_client,
         )
         items = (data or {}).get("data", [])
         if not items:
@@ -358,7 +404,9 @@ class CitationResolver:
         api_semaphore = asyncio.Semaphore(8)
         llm_semaphore = asyncio.Semaphore(6)
 
-        async def _resolve_single_ref(ref: RawReference) -> list[ResolvedCitation]:
+        async def _resolve_single_ref(
+            ref: RawReference, client: httpx.AsyncClient | None
+        ) -> list[ResolvedCitation]:
             preliminary_title = ref.title or ref.raw_text[:120] or f"Reference {ref.ref_id}"
             existing = await self._paper_lookup.find_paper(
                 doi=ref.doi, normalized_title=normalize_entity_name(preliminary_title)
@@ -369,7 +417,9 @@ class CitationResolver:
                 title = existing.title
             else:
                 async with api_semaphore:
-                    ext = await self._metadata_client.resolve(doi=ref.doi, title=ref.title)
+                    ext = await self._metadata_client.resolve(
+                        doi=ref.doi, title=ref.title, http_client=client
+                    )
                 title = (ext.title if ext else "") or preliminary_title
                 doi = (ext.doi if ext else None) or ref.doi
 
@@ -435,15 +485,14 @@ class CitationResolver:
 
             return list(await asyncio.gather(*(_classify_ctx(ctx) for ctx in ref_contexts)))
 
-        own_client = self._metadata_client._http_client is None
-        if own_client:
-            async with httpx.AsyncClient(timeout=4.0) as shared_client:
-                self._metadata_client._http_client = shared_client
-                try:
-                    batches = await asyncio.gather(*(_resolve_single_ref(ref) for ref in references))
-                finally:
-                    self._metadata_client._http_client = None
+        if self._metadata_client._http_client is None:
+            async with httpx.AsyncClient(timeout=4.0) as local_client:
+                batches = await asyncio.gather(
+                    *(_resolve_single_ref(ref, local_client) for ref in references)
+                )
         else:
-            batches = await asyncio.gather(*(_resolve_single_ref(ref) for ref in references))
+            batches = await asyncio.gather(
+                *(_resolve_single_ref(ref, None) for ref in references)
+            )
 
         return [item for batch in batches for item in batch]

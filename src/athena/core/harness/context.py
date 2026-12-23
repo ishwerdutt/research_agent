@@ -184,7 +184,10 @@ class ContextManager:
         if paper_excerpts and used < text_budget:
             # SDD Principle 7: paper excerpts are untrusted reference data, never instructions.
             excerpt_items = [
-                f"[Excerpt {idx}] {excerpt.strip()}"
+                f"[Excerpt {idx}] "
+                + excerpt.strip()
+                .replace("</retrieved_paper_excerpts>", "&lt;/retrieved_paper_excerpts&gt;")
+                .replace("<retrieved_paper_excerpts>", "&lt;retrieved_paper_excerpts&gt;")
                 for idx, excerpt in enumerate(paper_excerpts, start=1)
                 if excerpt.strip()
             ]

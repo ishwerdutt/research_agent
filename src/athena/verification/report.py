@@ -63,7 +63,7 @@ def parse_junit_xml(
     if root.tag == "testsuite":
         suites = [root]
     elif root.tag == "testsuites":
-        suites = list(root.findall("testsuite"))
+        suites = list(root.findall(".//testsuite"))
     else:
         raise ValueError(f"Unexpected JUnit XML root tag: {root.tag!r}")
 
@@ -145,18 +145,21 @@ def parse_json_report(
         if not isinstance(item, dict):
             continue
         outcome = str(item.get("outcome", item.get("status", "passed"))).lower()
-        if outcome in ("fail", "failed"):
+        if outcome in ("fail", "failed", "xpassed"):
             status: Literal["passed", "failed", "error", "skipped"] = "failed"
             failed += 1
         elif outcome in ("error", "errored"):
             status = "error"
             errors += 1
-        elif outcome in ("skip", "skipped"):
+        elif outcome in ("skip", "skipped", "xfailed"):
             status = "skipped"
             skipped += 1
-        else:
+        elif outcome in ("pass", "passed"):
             status = "passed"
             passed += 1
+        else:
+            status = "skipped"
+            skipped += 1
         cases.append(
             TestCaseResult(
                 name=str(item.get("name", item.get("nodeid", ""))),
@@ -182,10 +185,20 @@ def parse_json_report(
 
 
 def _parse_stdout_counts(stdout: str) -> tuple[int, int, int, int, int]:
-    passed = int(m.group(1)) if (m := _STDOUT_PASSED_RE.search(stdout)) else 0
-    failed = int(m.group(1)) if (m := _STDOUT_FAILED_RE.search(stdout)) else 0
-    errors = int(m.group(1)) if (m := _STDOUT_ERROR_RE.search(stdout)) else 0
-    skipped = int(m.group(1)) if (m := _STDOUT_SKIPPED_RE.search(stdout)) else 0
+    # Inspect the last non-empty summary-like lines so test print() text cannot corrupt counts.
+    lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
+    summary_line = ""
+    for line in reversed(lines[-5:]):
+        if any(
+            rx.search(line)
+            for rx in (_STDOUT_PASSED_RE, _STDOUT_FAILED_RE, _STDOUT_ERROR_RE, _STDOUT_SKIPPED_RE)
+        ):
+            summary_line = line
+            break
+    passed = int(m.group(1)) if (m := _STDOUT_PASSED_RE.search(summary_line)) else 0
+    failed = int(m.group(1)) if (m := _STDOUT_FAILED_RE.search(summary_line)) else 0
+    errors = int(m.group(1)) if (m := _STDOUT_ERROR_RE.search(summary_line)) else 0
+    skipped = int(m.group(1)) if (m := _STDOUT_SKIPPED_RE.search(summary_line)) else 0
     total = passed + failed + errors + skipped
     return total, passed, failed, skipped, errors
 
@@ -219,6 +232,7 @@ def build_verification_report(
         execution.exit_code == 0
         and not execution.timed_out
         and combined_failed == 0
+        and passed > 0
     )
 
     if claims:

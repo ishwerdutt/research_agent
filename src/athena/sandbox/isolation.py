@@ -7,7 +7,19 @@ from athena.sandbox.result import ExecutionRequest
 from athena.sandbox.workspace import resolve_workspace_path
 
 SANDBOX_WORKSPACE = "/workspace"
-_BLOCKED_ENV_KEYS = frozenset({"LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONPATH"})
+_ALLOWED_ENV_KEYS = frozenset(
+    {
+        "SEED",
+        "PYTHONHASHSEED",
+        "OPENBLAS_NUM_THREADS",
+        "OMP_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+        "TQDM_DISABLE",
+        "NO_COLOR",
+        "TERM",
+    }
+)
 _STRUCTURED_MARKERS = ("project.toml", "source", "tests", "experiments", "outputs")
 
 
@@ -69,7 +81,16 @@ class BwrapCommandBuilder:
 
     @staticmethod
     def _append_isolation_flags(cmd: list[str], *, allow_network: bool) -> None:
-        cmd.extend(["--unshare-pid", "--die-with-parent", "--clearenv"])
+        cmd.extend(
+            [
+                "--unshare-pid",
+                "--unshare-ipc",
+                "--unshare-uts",
+                "--new-session",
+                "--die-with-parent",
+                "--clearenv",
+            ]
+        )
         if not allow_network:
             cmd.append("--unshare-net")
 
@@ -94,11 +115,29 @@ class BwrapCommandBuilder:
                 "experiments",
                 "outputs",
                 "artifacts",
-                "environments",
             ):
                 sub_path = project_root / subdir
                 if sub_path.is_dir():
                     cmd.extend(["--bind", str(sub_path), f"{SANDBOX_WORKSPACE}/{subdir}"])
+            envs_dir = project_root / "environments"
+            if envs_dir.is_dir():
+                cmd.extend(["--ro-bind", str(envs_dir), f"{SANDBOX_WORKSPACE}/environments"])
+            outputs_dir = project_root / "outputs"
+            if outputs_dir.is_dir():
+                for protected in sorted(outputs_dir.iterdir(), key=lambda p: p.name):
+                    if protected.is_symlink():
+                        continue
+                    if protected.is_dir() and protected.name.startswith("execution_"):
+                        cmd.extend(
+                            ["--ro-bind", str(protected), f"{SANDBOX_WORKSPACE}/outputs/{protected.name}"]
+                        )
+                    elif protected.is_file() and (
+                        protected.name.startswith("evidence.sqlite")
+                        or protected.name.startswith("checkpoints.sqlite")
+                    ):
+                        cmd.extend(
+                            ["--ro-bind", "/dev/null", f"{SANDBOX_WORKSPACE}/outputs/{protected.name}"]
+                        )
             for cfg_file in ("project.toml", "pyproject.toml"):
                 cfg_path = project_root / cfg_file
                 if cfg_path.is_file():
@@ -106,8 +145,16 @@ class BwrapCommandBuilder:
             return
 
         cmd.extend(["--bind", str(project_root), SANDBOX_WORKSPACE])
-        if (project_root / ".env").exists():
-            cmd.extend(["--ro-bind", "/dev/null", f"{SANDBOX_WORKSPACE}/.env"])
+        for entry in sorted(project_root.rglob("*"), key=lambda p: p.as_posix()):
+            if entry.is_symlink():
+                continue
+            rel = entry.relative_to(project_root).as_posix()
+            if entry.is_file() and (
+                entry.name == ".env"
+                or entry.name.startswith(".env.")
+                or rel == ".git/config"
+            ):
+                cmd.extend(["--ro-bind", "/dev/null", f"{SANDBOX_WORKSPACE}/{rel}"])
 
     @staticmethod
     def _append_clean_env(
@@ -125,6 +172,10 @@ class BwrapCommandBuilder:
             "HOME": "/tmp",
             "TMPDIR": "/tmp",
             "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONHASHSEED": "0",
+            "OPENBLAS_NUM_THREADS": "1",
+            "OMP_NUM_THREADS": "1",
+            "MKL_NUM_THREADS": "1",
             "PYTHONPATH": f"{SANDBOX_WORKSPACE}/source:{SANDBOX_WORKSPACE}",
             "ATHENA_WORKSPACE": SANDBOX_WORKSPACE,
             "MPLBACKEND": "Agg",
@@ -132,6 +183,6 @@ class BwrapCommandBuilder:
         for key, value in defaults.items():
             cmd.extend(["--setenv", key, value])
         for key, value in sorted(extra_env.items()):
-            if key in _BLOCKED_ENV_KEYS or "\x00" in key or "\x00" in value:
+            if key not in _ALLOWED_ENV_KEYS or "\x00" in key or "\x00" in value:
                 raise PolicyDeniedError(f"Sandbox environment variable '{key}' is not permitted.")
             cmd.extend(["--setenv", key, value])

@@ -64,10 +64,19 @@ class KGConfig:
             _env_str("ATHENA_KG_PDF_DIR", "athena_workspace/kg_papers")
         )
     )
+    max_chunks: int | None = field(
+        default_factory=lambda: (
+            int(os.getenv("ATHENA_KG_MAX_CHUNKS", "").strip())
+            if os.getenv("ATHENA_KG_MAX_CHUNKS", "").strip()
+            else None
+        )
+    )
 
     def __post_init__(self) -> None:
         if self.embedding_dimensions <= 0:
             raise ValueError("embedding_dimensions must be positive")
+        if self.max_chunks is not None and self.max_chunks <= 0:
+            raise ValueError("max_chunks must be positive when set")
         if not self.neo4j_uri:
             raise ValueError("neo4j_uri must not be empty")
         if not self.postgres_dsn:

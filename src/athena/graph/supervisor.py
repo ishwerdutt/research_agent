@@ -100,6 +100,17 @@ def build_supervisor_graph(
                 "current_step": "supervisor",
             }
 
+        forced_route = str(state.get("route") or "").strip().lower()
+        if forced_route in ("learning", "coding", "general"):
+            return {
+                "user_input": user_text,
+                "route": forced_route,
+                "intent": forced_route,
+                "topic": str(state.get("topic") or user_text),
+                "budget": get_budget_state(state, cfg),
+                "current_step": "supervisor",
+            }
+
         try:
             classification = classify_supervisor_route(user_text, routing_client)
         except ModelError as exc:
@@ -133,6 +144,10 @@ def build_supervisor_graph(
             ExecutionBudget(
                 max_model_calls=budget_state["max_model_calls"],
                 max_tool_calls=budget_state["max_tool_calls"],
+                max_iterations=cfg.budget.max_iterations,
+                max_execution_seconds=cfg.budget.max_execution_seconds,
+                max_context_tokens=cfg.budget.max_context_tokens,
+                max_tool_output_chars=cfg.budget.max_tool_output_chars,
             ),
             model_calls=budget_state["model_calls"],
             tool_calls=budget_state["tool_calls"],
@@ -146,8 +161,16 @@ def build_supervisor_graph(
         )
         ws_root_str = state.get("workspace_root", "")
         ws_root = Path(ws_root_str) if ws_root_str else None
+        raw_history = state.get("messages") or []
+        history: list[HarnessMessage] = []
+        for raw_msg in raw_history[-20:]:
+            try:
+                history.append(HarnessMessage.model_validate(raw_msg))
+            except Exception:
+                continue
         result = runtime.run_step(
             state.get("user_input", ""),
+            messages=history,
             paper_excerpts=state.get("paper_excerpts") or (),
             workspace_tree=state.get("workspace_tree") or (),
             policy_context=PolicyContext(workspace_root=ws_root),

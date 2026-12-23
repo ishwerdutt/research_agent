@@ -13,6 +13,27 @@ from athena.api.schemas import JobStatusResponse, UploadPaperResponse
 router = APIRouter(tags=["papers-and-jobs"])
 
 
+_MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MiB
+_PDF_MAGIC = b"%PDF-"
+
+
+async def _read_upload_limited(file: UploadFile, max_bytes: int = _MAX_UPLOAD_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Uploaded file exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MiB).",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.post("/papers/upload", response_model=UploadPaperResponse, status_code=202)
 async def upload_paper(
     file: UploadFile = File(...),
@@ -21,13 +42,15 @@ async def upload_paper(
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
-    content = await file.read()
+    content = await _read_upload_limited(file)
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if not content.startswith(_PDF_MAGIC):
+        raise HTTPException(status_code=400, detail="Uploaded file is not a valid PDF.")
 
     sha256 = hashlib.sha256(content).hexdigest()
     for doc in container.store.documents.values():
-        if doc["sha256"] == sha256:
+        if doc.get("sha256") == sha256:
             return UploadPaperResponse(
                 document_id=doc["id"],
                 job_id=doc.get("last_job_id", ""),
@@ -38,14 +61,15 @@ async def upload_paper(
     doc_id = str(uuid4())
     dest_path = Path(container.pdf_dir) / f"{doc_id}.pdf"
     dest_path.write_bytes(content)
+    safe_filename = Path(file.filename.replace("\\", "/")).name or f"{doc_id}.pdf"
 
     container.store.documents[doc_id] = {
         "id": doc_id,
         "sha256": sha256,
-        "filename": file.filename,
+        "filename": safe_filename,
         "storage_path": str(dest_path),
         "file_size_bytes": len(content),
-        "title": Path(file.filename).stem,
+        "title": Path(safe_filename).stem,
         "doi": None,
         "publication_year": None,
         "ingest_status": "queued",
@@ -94,10 +118,23 @@ async def download_paper_pdf(
     doc = container.store.documents.get(document_id)
     if doc is None:
         raise HTTPException(status_code=404, detail="Paper not found")
-    pdf_path = Path(doc["storage_path"])
+    pdf_path = Path(doc["storage_path"]).resolve()
+    allowed_pdf_dir = Path(container.pdf_dir).resolve()
+    allowed_ws_dir = Path(container.workspace_base_dir).resolve()
+    if not (
+        pdf_path.is_relative_to(allowed_pdf_dir)
+        or pdf_path.is_relative_to(allowed_ws_dir)
+    ):
+        raise HTTPException(status_code=403, detail="PDF path escapes allowed workspace.")
     if not pdf_path.is_file():
         raise HTTPException(status_code=404, detail="PDF file missing on disk")
-    return FileResponse(path=pdf_path, media_type="application/pdf", filename=doc["filename"])
+    safe_name = Path(str(doc.get("filename") or pdf_path.name)).name
+    return FileResponse(
+        path=pdf_path,
+        media_type="application/pdf",
+        filename=safe_name,
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.get("/papers/{document_id}/highlights")

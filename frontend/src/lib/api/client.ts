@@ -55,6 +55,21 @@ export interface PaperSummary {
   publication_year: number | null;
   ingest_status: string;
   neo4j_paper_id: string | null;
+  error_message?: string | null;
+  parser_warnings?: string[];
+  created_at?: string;
+}
+
+export interface StreamJobEvent {
+  event: 'snapshot' | 'progress' | 'awaiting_review' | 'completed' | 'failed';
+  status?: string;
+  stage?: string;
+  progress_pct?: number;
+  completed_chunks?: number;
+  total_chunks?: number;
+  pending_merge_ids?: string[];
+  warnings?: string[];
+  error?: string;
 }
 
 export interface PaperHighlight {
@@ -118,7 +133,17 @@ const API_BASE = '/api/v1';
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${url}`, init);
   if (!res.ok) {
-    throw new Error(`API ${res.status}: ${await res.text()}`);
+    let detail = `API ${res.status}`;
+    const raw = await res.text();
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as { detail?: string };
+        detail = parsed.detail || raw;
+      } catch {
+        detail = `${res.status}: ${raw.slice(0, 200)}`;
+      }
+    }
+    throw new Error(detail);
   }
   return (await res.json()) as T;
 }
@@ -127,9 +152,11 @@ export const kgApi = {
   listPapers: () => requestJson<PaperSummary[]>('/papers'),
 
   getPaperHighlights: (docId: string) =>
-    requestJson<{ document_id: string; highlights: PaperHighlight[] }>(`/papers/${docId}/highlights`),
+    requestJson<{ document_id: string; highlights: PaperHighlight[] }>(
+      `/papers/${encodeURIComponent(docId)}/highlights`
+    ),
 
-  getPaperPdfUrl: (docId: string) => `${API_BASE}/papers/${docId}/pdf`,
+  getPaperPdfUrl: (docId: string) => `${API_BASE}/papers/${encodeURIComponent(docId)}/pdf`,
 
   uploadPaper: async (file: File) => {
     const form = new FormData();
@@ -140,14 +167,22 @@ export const kgApi = {
     );
   },
 
-  streamJob: (jobId: string, onEvent: (ev: Record<string, unknown>) => void): EventSource => {
-    const es = new EventSource(`${API_BASE}/jobs/${jobId}/stream`);
+  streamJob: (
+    jobId: string,
+    onEvent: (ev: StreamJobEvent) => void,
+    onError?: () => void
+  ): EventSource => {
+    const es = new EventSource(`${API_BASE}/jobs/${encodeURIComponent(jobId)}/stream`);
     es.onmessage = (msg) => {
       try {
-        onEvent(JSON.parse(msg.data) as Record<string, unknown>);
+        onEvent(JSON.parse(msg.data) as StreamJobEvent);
       } catch {
         // ignore malformed heartbeat
       }
+    };
+    es.onerror = () => {
+      es.close();
+      onError?.();
     };
     return es;
   },

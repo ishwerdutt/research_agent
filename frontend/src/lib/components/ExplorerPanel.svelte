@@ -3,6 +3,7 @@
 
   interface Props {
     selectedNode: KGNodeDTO | null;
+    allNodes?: KGNodeDTO[];
     explanation: ContextualExplanation | null;
     loadingExplain: boolean;
     onAskExplain: (question: string) => void;
@@ -14,6 +15,7 @@
 
   let {
     selectedNode,
+    allNodes = [],
     explanation,
     loadingExplain,
     onAskExplain,
@@ -31,7 +33,7 @@
   <header class="panel-header">
     <h2>Contextual Explorer</h2>
     {#if selectedNode}
-      <span class="badge">{selectedNode.entity_type}</span>
+      <span class="badge info">{selectedNode.entity_type}</span>
     {/if}
   </header>
 
@@ -42,7 +44,7 @@
       <h3>{selectedNode.title || selectedNode.canonical_name}</h3>
 
       {#if selectedNode.aliases?.length}
-        <p class="aliases">Aliases: {selectedNode.aliases.join(', ')}</p>
+        <p class="aliases mono">Aliases: {selectedNode.aliases.join(', ')}</p>
       {/if}
 
       {#if selectedNode.entity_type === 'Paper'}
@@ -52,7 +54,7 @@
           {#if selectedNode.doi}<p><strong>DOI:</strong> {selectedNode.doi}</p>{/if}
           {#if selectedNode.abstract}<p class="abstract">{selectedNode.abstract}</p>{/if}
           {#if !selectedNode.ingested}
-            <button class="primary" onclick={() => onIngestCitedPaper(selectedNode!.id)}>
+            <button class="accent" onclick={() => onIngestCitedPaper(selectedNode!.id)}>
               Ingest Cited Paper
             </button>
           {/if}
@@ -74,8 +76,21 @@
       </div>
 
       <div class="path-box">
-        <input type="text" placeholder="Target Node ID for path..." bind:value={pathTargetId} />
-        <button onclick={() => pathTargetId && onFindPathTo(pathTargetId)}>Find Path</button>
+        <input
+          type="text"
+          list="kg-node-targets"
+          placeholder="Pick target entity for path..."
+          bind:value={pathTargetId}
+          onkeydown={(e) => e.key === 'Enter' && pathTargetId && onFindPathTo(pathTargetId)}
+        />
+        <datalist id="kg-node-targets">
+          {#each allNodes as n (n.id)}
+            {#if n.id !== selectedNode.id}
+              <option value={n.id}>{n.canonical_name} ({n.entity_type})</option>
+            {/if}
+          {/each}
+        </datalist>
+        <button disabled={!pathTargetId} onclick={() => onFindPathTo(pathTargetId)}>Find Path</button>
       </div>
 
       {#if explanation}
@@ -91,9 +106,18 @@
         {/if}
 
         {#if explanation.generated_explanation}
-          <div class="section-block">
-            <h4>Generated Synthesis (Evidence-Grounded)</h4>
-            <p>{explanation.generated_explanation}</p>
+          <div class="section-block card">
+            <h4>Generated Synthesis (AI, Evidence-Grounded)</h4>
+            <p class="synth">{explanation.generated_explanation}</p>
+          </div>
+        {:else if explanation.extracted_facts.length > 0 || explanation.passages.length > 0}
+          <div class="section-block card">
+            <div class="fact-meta">
+              <span class="aliases">Showing raw extracted facts only (AI synthesis not yet requested).</span>
+              <button class="accent" disabled={loadingExplain} onclick={() => onAskExplain(questionInput)}>
+                {loadingExplain ? 'Synthesizing...' : 'Synthesize with AI'}
+              </button>
+            </div>
           </div>
         {/if}
 
@@ -103,13 +127,13 @@
             <div class="fact-card">
               <div class="fact-rel">
                 <button class="link-btn" onclick={() => onSelectNode(fact.source_id)}>{fact.source_name}</button>
-                <span class="rel-tag">{fact.relationship_type}</span>
+                <span class="badge neutral">{fact.relationship_type}</span>
                 <button class="link-btn" onclick={() => onSelectNode(fact.target_id)}>{fact.target_name}</button>
               </div>
               <p class="quote">"{fact.supporting_evidence}"</p>
-              <div class="fact-meta">
+              <div class="fact-meta mono">
                 <span>{fact.section} • p. {fact.page_number ?? '?'}</span>
-                <span>conf {(fact.confidence * 100).toFixed(0)}% {fact.is_inferred ? '(inferred)' : '(explicit)'}</span>
+                <span>{(fact.confidence * 100).toFixed(0)}% {fact.is_inferred ? '(inferred)' : '(explicit)'}</span>
                 {#if fact.page_number}
                   <button
                     class="link-btn"
@@ -150,6 +174,8 @@
     flex-direction: column;
     height: 100%;
     overflow: hidden;
+    border-right: none;
+    min-width: 0;
   }
   .explorer-body {
     flex: 1;
@@ -157,97 +183,96 @@
     padding: 0.8rem;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.7rem;
   }
   h3 {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.02rem;
   }
   h4 {
-    margin: 0 0 0.4rem;
-    font-size: 0.82rem;
+    margin: 0 0 0.35rem;
+    font-size: 0.74rem;
     text-transform: uppercase;
+    letter-spacing: 0.03em;
     color: var(--muted);
   }
-  .aliases, .desc, .abstract {
+  .aliases,
+  .desc,
+  .abstract,
+  .synth {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     color: var(--muted);
-    line-height: 1.45;
+    line-height: 1.48;
   }
-  .meta-box, .fact-card {
+  .synth {
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+  .meta-box,
+  .fact-card {
     background: var(--surface-alt);
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 0.6rem;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
+  }
+  .meta-box p {
+    margin: 0 0 0.3rem;
+  }
+  .section-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
   }
   .uncertainty {
-    background: #2b2112;
-    border: 1px solid #926c24;
+    background: var(--warning-soft);
+    border: 1px solid var(--warning);
     border-radius: 6px;
     padding: 0.55rem 0.7rem;
-    font-size: 0.8rem;
-    color: #fde68a;
+    font-size: 0.79rem;
+    color: var(--warning);
   }
   .uncertainty ul {
     margin: 0.3rem 0 0;
     padding-left: 1.1rem;
   }
-  .ask-box, .path-box {
+  .ask-box,
+  .path-box {
     display: flex;
-    gap: 0.4rem;
+    gap: 0.35rem;
   }
-  .ask-box input, .path-box input {
+  .ask-box input,
+  .path-box input {
     flex: 1;
-    background: #0f131a;
-    border: 1px solid var(--border);
-    color: var(--text);
-    padding: 0.35rem 0.5rem;
-    border-radius: 4px;
-    font-size: 0.82rem;
+    min-width: 0;
   }
   .fact-rel {
     display: flex;
     flex-wrap: wrap;
     gap: 0.3rem;
     align-items: center;
-    margin-bottom: 0.3rem;
-  }
-  .rel-tag {
-    background: #1e293b;
-    padding: 0.1rem 0.35rem;
-    border-radius: 4px;
-    font-size: 0.72rem;
-    color: #93c5fd;
+    margin-bottom: 0.25rem;
   }
   .quote {
-    margin: 0.25rem 0;
+    margin: 0.2rem 0;
     font-style: italic;
-    color: #cbd5e1;
+    color: var(--text);
   }
   .fact-meta {
     display: flex;
     justify-content: space-between;
     gap: 0.4rem;
     flex-wrap: wrap;
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     color: var(--muted);
   }
   .link-btn {
     background: none;
     border: none;
-    color: #60a5fa;
-    cursor: pointer;
+    color: var(--accent);
     padding: 0;
     font-size: inherit;
     text-decoration: underline;
-  }
-  .badge {
-    background: #1e3a8a;
-    color: #dbeafe;
-    padding: 0.15rem 0.45rem;
-    border-radius: 4px;
-    font-size: 0.75rem;
   }
 </style>

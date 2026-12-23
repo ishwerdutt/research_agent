@@ -18,6 +18,7 @@ class JobStatusResponse(BaseModel):
     progress_pct: int
     error_message: str | None = None
     pending_merge_ids: list[str] = Field(default_factory=list)
+    parser_warnings: list[str] = Field(default_factory=list)
 
 
 class ExpandGraphRequest(BaseModel):

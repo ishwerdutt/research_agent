@@ -11,3 +11,7 @@ app/src-tauri/target/
 app/src-tauri/gen/
 frontend/node_modules/
 frontend/dist/
+athena_workspace/
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite-journal

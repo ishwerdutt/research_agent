@@ -89,6 +89,16 @@ def build_learning_subgraph(
             f"Prerequisites: {prereq_text}\n\n"
             f"{plan_lines}"
         )
+        if not steps:
+            return {
+                "topic": plan.topic,
+                "learning_objective": plan.learning_objective,
+                "prerequisites": plan.prerequisites,
+                "learning_plan": [],
+                "error": "Learning plan generated zero concepts.",
+                "budget": increment_model_budget(state, cfg),
+                "current_step": "plan_learning",
+            }
         return {
             "topic": plan.topic,
             "learning_objective": plan.learning_objective,
@@ -215,7 +225,10 @@ def build_learning_subgraph(
                 "attempt": state.get("attempt_count", 0) + 1,
             }
         )
-        answer_text = str(user_answer).strip()
+        if isinstance(user_answer, dict):
+            answer_text = str(user_answer.get("answer", "")).strip()
+        else:
+            answer_text = str(user_answer).strip()
         return {
             "user_response": answer_text,
             "current_step": "wait_for_answer",

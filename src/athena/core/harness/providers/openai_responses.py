@@ -130,7 +130,10 @@ class OpenAIResponsesClient:
             required_api_type=APIType.RESPONSES,
             adapter_name="OpenAIResponsesClient",
         )
-        self._client = client or OpenAI(timeout=self._model_config.request_timeout_seconds)
+        self._client = client or OpenAI(
+            timeout=self._model_config.request_timeout_seconds,
+            max_retries=0,
+        )
 
     @property
     def model_config(self) -> ModelConfig:

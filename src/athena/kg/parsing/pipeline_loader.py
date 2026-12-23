@@ -71,12 +71,24 @@ def _extract_fallback_metadata(paper: ResearchPaper) -> ExtractedPaperMetadata:
     )
 
 
+def _is_bibliography_section(title: str) -> bool:
+    cleaned = re.sub(r"^\s*(?:\d+(?:\.\d+)*|[IVX]+)\.?\s*", "", title.strip()).lower()
+    return cleaned in {"references", "bibliography", "works cited"}
+
+
 def _infer_reference_title(raw_text: str) -> str:
-    """Heuristically extract the title segment from 'Authors. Title. Venue/Year.'."""
-    parts = [p.strip() for p in re.split(r"(?:et al\.\s+|\.\s+)", raw_text) if p.strip()]
+    """Heuristically extract the title segment from 'Authors. Title. Venue/Year.' without splitting initials."""
+    # Split on 'et al. ' or '. ' NOT preceded by a single capital initial (e.g., 'A. Vaswani').
+    parts = [
+        p.strip(" .")
+        for p in re.split(r"(?:et al\.\s+|(?<!\b[A-Z])\.\s+)", raw_text)
+        if p.strip(" .")
+    ]
     if len(parts) >= 2:
-        # Usually part[0] is authors, part[1] is the paper title
-        return parts[1].strip(" .")
+        for candidate in parts[1:]:
+            if len(candidate) >= 6 and not re.match(r"^(?:19|20)\d{2}$", candidate):
+                return candidate
+        return parts[1]
     return ""
 
 
@@ -85,7 +97,7 @@ def _extract_fallback_references(paper: ResearchPaper) -> list[RawReference]:
     ref_text_parts = [
         sec.content
         for sec in paper.sections
-        if "reference" in sec.title.lower() or "bibliography" in sec.title.lower()
+        if _is_bibliography_section(sec.title)
     ]
     if not ref_text_parts:
         return []
@@ -135,7 +147,7 @@ def _extract_fallback_citation_contexts(
     valid_ids = {r.ref_id for r in references}
     contexts: list[InlineCitationContext] = []
     for sec in paper.sections:
-        if "reference" in sec.title.lower() or "bibliography" in sec.title.lower():
+        if _is_bibliography_section(sec.title):
             continue
         sentences = re.split(r"(?<=[.!?])\s+", sec.content.strip())
         for sentence in sentences:

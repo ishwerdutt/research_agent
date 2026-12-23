@@ -19,7 +19,7 @@ async def get_graph_neighborhood(
     relationship_types: list[str] = Query(default=[]),
     container: AppContainer = Depends(get_container),
 ) -> GraphSubgraphResponse:
-    offset = int(cursor) if cursor and cursor.isdigit() else 0
+    offset = int(cursor) if cursor and cursor.isascii() and cursor.isdigit() else 0
     result = await container.store.get_neighborhood(
         seed_id=seed_id,
         paper_id=paper_id,

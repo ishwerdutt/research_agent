@@ -1,5 +1,10 @@
 import asyncio
+from collections.abc import Awaitable, Callable
+import logging
+import re
 from typing import Sequence
+
+logger = logging.getLogger(__name__)
 
 from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel, Field
@@ -16,7 +21,10 @@ from athena.kg.schemas import (
 )
 from athena.research.models import DocumentChunk
 
-_SKIPPED_SECTION_KEYWORDS = ("references", "bibliography", "acknowledgments", "acknowledgements")
+_SKIPPED_SECTION_RE = re.compile(
+    r"^\s*(?:\d+(?:\.\d+)*|[IVX]+)?\.?\s*(?:references|bibliography|works cited|acknowledgm?ents|acknowledgements)\s*$",
+    re.IGNORECASE,
+)
 
 
 class _ChunkEntityItem(BaseModel):
@@ -50,8 +58,7 @@ class RelationshipBatchOutput(BaseModel):
 
 def is_extractable_chunk(chunk: DocumentChunk) -> bool:
     """Return False for bibliography/acknowledgment sections handled outside entity extraction."""
-    lowered = chunk.section.strip().lower()
-    return not any(keyword in lowered for keyword in _SKIPPED_SECTION_KEYWORDS)
+    return not _SKIPPED_SECTION_RE.match(chunk.section.strip())
 
 
 class StructuredEntityExtractor:
@@ -74,6 +81,8 @@ class StructuredEntityExtractor:
                 "chunk_text": chunk.text,
             }
         )
+        if result is None:
+            return []
         batch = (
             result
             if isinstance(result, EntityBatchOutput)
@@ -98,15 +107,31 @@ class StructuredEntityExtractor:
         *,
         paper_title: str,
         max_concurrency: int = 6,
+        on_progress: Callable[[int, int], Awaitable[None]] | None = None,
     ) -> list[ExtractedEntity]:
         semaphore = asyncio.Semaphore(max(1, max_concurrency))
+        total = len(chunks)
+        completed = 0
 
         async def _run(chunk: DocumentChunk) -> list[ExtractedEntity]:
+            nonlocal completed
             async with semaphore:
-                return await self.extract_from_chunk(chunk, paper_title=paper_title)
+                extracted = await self.extract_from_chunk(chunk, paper_title=paper_title)
+            completed += 1
+            if on_progress is not None:
+                await on_progress(completed, total)
+            return extracted
 
-        batches = await asyncio.gather(*(_run(chunk) for chunk in chunks))
-        return [entity for batch in batches for entity in batch]
+        raw_batches = await asyncio.gather(
+            *(_run(chunk) for chunk in chunks), return_exceptions=True
+        )
+        entities: list[ExtractedEntity] = []
+        for idx, batch in enumerate(raw_batches):
+            if isinstance(batch, BaseException):
+                logger.warning("Entity extraction failed on chunk %d: %s", idx, batch)
+                continue
+            entities.extend(batch)
+        return entities
 
 
 class StructuredRelationshipExtractor:
@@ -139,6 +164,8 @@ class StructuredRelationshipExtractor:
                 "chunk_text": chunk.text,
             }
         )
+        if result is None:
+            return []
         batch = (
             result
             if isinstance(result, RelationshipBatchOutput)

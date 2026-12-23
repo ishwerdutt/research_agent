@@ -33,9 +33,9 @@ def _default_reasoning_effort() -> str | None:
 class ExecutionBudgetConfig:
     """Default configurable execution limits for a harness task."""
 
-    max_model_calls: int = 12
-    max_tool_calls: int = 20
-    max_iterations: int = 10
+    max_model_calls: int = 25
+    max_tool_calls: int = 25
+    max_iterations: int = 12
     max_execution_seconds: float = 300.0
     max_context_tokens: int = 16000
     max_tool_output_chars: int = 30000

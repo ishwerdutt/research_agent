@@ -6,7 +6,19 @@ from athena.sandbox.result import ArtifactRecord
 _PLOT_EXTS = frozenset({".png", ".svg", ".jpg", ".jpeg", ".pdf"})
 _LOG_EXTS = frozenset({".log", ".txt", ".xml"})
 _DATA_EXTS = frozenset({".json", ".csv", ".npy", ".npz", ".parquet"})
+_IGNORED_EXTS = frozenset({".sqlite", ".sqlite3", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".db", ".db-wal", ".db-shm", ".db-journal"})
 _WATCH_DIRS: tuple[str, ...] = ("outputs", "artifacts", "experiments")
+
+
+def _should_ignore_path(rel_path: Path) -> bool:
+    """Exclude immutable outputs/execution_* bundles and live SQLite database/WAL files."""
+    parts = rel_path.parts
+    if len(parts) >= 2 and parts[0] == "outputs" and parts[1].startswith("execution_"):
+        return True
+    name = rel_path.name.lower()
+    if any(name.endswith(ext) for ext in _IGNORED_EXTS):
+        return True
+    return False
 
 
 def _classify_artifact(path: Path) -> str:
@@ -43,10 +55,16 @@ class ArtifactCollector:
             if not target_dir.is_dir():
                 continue
             for entry in target_dir.rglob("*"):
-                if entry.is_file():
-                    stat = entry.stat()
-                    rel = entry.relative_to(resolved_root).as_posix()
-                    state[rel] = (stat.st_mtime_ns, stat.st_size)
+                if entry.is_symlink() or not entry.is_file():
+                    continue
+                resolved_entry = entry.resolve()
+                if not resolved_entry.is_relative_to(resolved_root):
+                    continue
+                rel_path = entry.relative_to(resolved_root)
+                if _should_ignore_path(rel_path):
+                    continue
+                stat = resolved_entry.stat()
+                state[rel_path.as_posix()] = (stat.st_mtime_ns, stat.st_size)
         return state
 
     def collect(
@@ -62,10 +80,16 @@ class ArtifactCollector:
             if not target_dir.is_dir():
                 continue
             for entry in sorted(target_dir.rglob("*"), key=lambda p: p.as_posix()):
-                if not entry.is_file():
+                if entry.is_symlink() or not entry.is_file():
                     continue
-                stat = entry.stat()
-                rel = entry.relative_to(resolved_root).as_posix()
+                resolved_entry = entry.resolve()
+                if not resolved_entry.is_relative_to(resolved_root):
+                    continue
+                rel_path = entry.relative_to(resolved_root)
+                if _should_ignore_path(rel_path):
+                    continue
+                stat = resolved_entry.stat()
+                rel = rel_path.as_posix()
                 sig = (stat.st_mtime_ns, stat.st_size)
                 if before.get(rel) == sig:
                     continue
@@ -73,7 +97,7 @@ class ArtifactCollector:
                     ArtifactRecord(
                         path=rel,
                         size_bytes=stat.st_size,
-                        sha256=_sha256_file(entry),
+                        sha256=_sha256_file(resolved_entry),
                         artifact_type=_classify_artifact(entry),
                     )
                 )

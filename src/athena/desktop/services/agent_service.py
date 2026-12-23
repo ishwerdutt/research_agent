@@ -1,13 +1,14 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 import shutil
+import threading
 from typing import Any, Literal
 from uuid import uuid4
 
 from langgraph.types import Command
 
 from athena.config import AthenaConfig
-from athena.core.events import EventBus
+from athena.core.events import AthenaEvent, EventBus, EventType
 from athena.core.harness.dispatcher import ToolDispatcher
 from athena.core.harness.errors import ToolError
 from athena.core.harness.model_client import ModelClient, OpenAIModelClient
@@ -68,6 +69,8 @@ class AgentService:
         self._event_bus = event_bus or EventBus()
         self._workspace_manager = ProjectWorkspaceManager(base_dir=workspace_base_dir)
         self._paper_indexes: dict[str, PaperIndex] = {}
+        self._compiled_graphs: dict[str, tuple[Any, Any]] = {}
+        self._graph_lock = threading.Lock()
         self._kg_bridge: Any = kg_bridge
 
     def get_kg_bridge(self) -> Any:
@@ -143,7 +146,51 @@ class AgentService:
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dest)
         index = self.get_paper_index(project)
-        return index.ingest_pdf(dest, document_id=document_id)
+        try:
+            paper = index.ingest_pdf(dest, document_id=document_id)
+        except Exception:
+            if src != dest and dest.exists():
+                dest.unlink(missing_ok=True)
+            raise
+        # Invalidate cached compiled graph and close its SQLite checkpointer handle.
+        self._evict_cached_graph(project.root)
+        return paper
+
+    def _evict_cached_graph(self, project_root: Path) -> None:
+        key = str(project_root.resolve())
+        with self._graph_lock:
+            entry = self._compiled_graphs.pop(key, None)
+        if entry is not None:
+            graph, _ = entry
+            saver = getattr(graph, "checkpointer", None)
+            conn = getattr(saver, "conn", None)
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    def _collect_workspace_tree(self, project: ProjectWorkspace, limit: int = 80) -> list[str]:
+        rels: list[str] = []
+        root = project.root.resolve()
+        for sub in ("paper", "source", "tests", "experiments", "outputs"):
+            subdir = root / sub
+            if not subdir.is_dir():
+                continue
+            for entry in sorted(subdir.rglob("*"), key=lambda p: p.as_posix()):
+                if not entry.is_file():
+                    continue
+                name = entry.name
+                if name.startswith(".") or "__pycache__" in entry.parts:
+                    continue
+                if any(part.startswith("execution_") for part in entry.parts):
+                    continue
+                if name.endswith((".sqlite", ".sqlite-wal", ".sqlite-shm")):
+                    continue
+                rels.append(entry.relative_to(root).as_posix())
+                if len(rels) >= limit:
+                    return rels
+        return rels
 
     def start_task(
         self,
@@ -152,6 +199,9 @@ class AgentService:
         *,
         thread_id: str | None = None,
         max_repairs: int = 2,
+        mode_hint: str | None = None,
+        active_file: str | None = None,
+        extra_context: str | None = None,
     ) -> ServiceTurnResult:
         """Start a new supervisor workflow turn on a project workspace."""
         active_thread_id = thread_id or uuid4().hex
@@ -163,17 +213,48 @@ class AgentService:
             f"[{ref.section}, p.{ref.page_number}] {ref.excerpt}"
             for ref in citations
         ]
+        if active_file:
+            paper_excerpts.insert(0, f"[Active UI file: {active_file}]")
+        if extra_context:
+            paper_excerpts.insert(0, extra_context)
+
+        route_map = {
+            "research": "learning",
+            "research mode": "learning",
+            "learning": "learning",
+            "coding": "coding",
+            "coding mode": "coding",
+            "knowledge": "general",
+            "knowledge mode": "general",
+            "general": "general",
+        }
+        mapped_route = route_map.get((mode_hint or "").strip().lower(), "")
 
         graph = self._compile_project_graph(project, paper_index)
+        artifact_baseline = ArtifactCollector().snapshot(project.root)
+        # Reset per-turn fields so reusing thread_id never inherits stale errors, routes,
+        # budgets, approvals, repair counts, or prior verification reports.
         initial_state: dict[str, Any] = {
             "user_input": user_input,
             "run_id": run_id,
             "thread_id": active_thread_id,
             "project_id": project.project_id,
             "workspace_root": str(project.root),
+            "workspace_tree": self._collect_workspace_tree(project),
             "paper_excerpts": paper_excerpts,
             "citations": [ref.model_dump(mode="json") for ref in citations],
             "max_repairs": max_repairs,
+            "route": mapped_route or "",
+            "error": None,
+            "answer": "",
+            "budget": {},
+            "repair_count": 0,
+            "verification_report": None,
+            "approved_call_ids": [],
+            "approval_decision": None,
+            "pending_approval": None,
+            "proposed_files": [],
+            "implementation_plan": "",
         }
         raw_state = graph.invoke(
             initial_state,
@@ -185,6 +266,7 @@ class AgentService:
             run_id=run_id,
             raw_state=raw_state,
             citations=citations,
+            artifact_baseline=artifact_baseline,
         )
 
     def resume_task(
@@ -197,6 +279,7 @@ class AgentService:
         """Resume a paused LangGraph interrupt() (approval or comprehension question)."""
         paper_index = self.get_paper_index(project)
         graph = self._compile_project_graph(project, paper_index)
+        artifact_baseline = ArtifactCollector().snapshot(project.root)
         raw_state = graph.invoke(
             Command(resume=resume_value),
             config={"configurable": {"thread_id": thread_id}},
@@ -209,6 +292,7 @@ class AgentService:
             run_id=str(raw_state.get("run_id") or uuid4().hex),
             raw_state=raw_state,
             citations=citations,
+            artifact_baseline=artifact_baseline,
         )
 
     def _compile_project_graph(
@@ -216,6 +300,12 @@ class AgentService:
         project: ProjectWorkspace,
         paper_index: PaperIndex,
     ):
+        cache_key = str(project.root.resolve())
+        with self._graph_lock:
+            cached = self._compiled_graphs.get(cache_key)
+            if cached is not None and cached[1] == self._config:
+                return cached[0]
+
         registry = ToolRegistry()
         register_workspace_tools(registry, project.root)
         register_execution_tools(registry, project.root)
@@ -231,7 +321,7 @@ class AgentService:
 
         dispatcher = ToolDispatcher(registry=registry)
         db_path = project.outputs_dir / "checkpoints.sqlite"
-        return build_supervisor_graph(
+        graph = build_supervisor_graph(
             model_client=self._custom_model_client,
             dispatcher=dispatcher,
             registry=registry,
@@ -239,6 +329,17 @@ class AgentService:
             event_bus=self._event_bus,
             sqlite_path=db_path,
         )
+        with self._graph_lock:
+            old = self._compiled_graphs.get(cache_key)
+            self._compiled_graphs[cache_key] = (graph, self._config)
+        if old is not None:
+            conn = getattr(getattr(old[0], "checkpointer", None), "conn", None)
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        return graph
 
     def _to_turn_result(
         self,
@@ -248,6 +349,7 @@ class AgentService:
         run_id: str,
         raw_state: dict[str, Any],
         citations: list[EvidenceReference],
+        artifact_baseline: dict[str, tuple[int, int]] | None = None,
     ) -> ServiceTurnResult:
         interrupts = raw_state.get("__interrupt__")
         if interrupts:
@@ -257,6 +359,15 @@ class AgentService:
                 if payload.get("type") == "coding_execution_approval"
                 else "awaiting_answer"
             )
+            if status == "awaiting_approval":
+                self._event_bus.publish(
+                    AthenaEvent(
+                        event_type=EventType.APPROVAL_REQUIRED,
+                        run_id=run_id,
+                        agent_name="coding",
+                        payload=payload,
+                    )
+                )
             return ServiceTurnResult(
                 thread_id=thread_id,
                 run_id=run_id,
@@ -270,7 +381,12 @@ class AgentService:
 
         ver_report = raw_state.get("verification_report")
         artifacts = list(raw_state.get("artifacts") or [])
-        collected_disk = ArtifactCollector().collect(project.root, {})
+        # Collect only artifacts created or modified during this turn (never empty baseline {}).
+        collected_disk = (
+            ArtifactCollector().collect(project.root, artifact_baseline)
+            if artifact_baseline is not None
+            else []
+        )
         existing_paths = {a.get("path") for a in artifacts if isinstance(a, dict)}
         for item in collected_disk:
             if not item.path.startswith("outputs/execution_") and item.path not in existing_paths:

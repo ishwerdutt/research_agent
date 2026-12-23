@@ -332,7 +332,12 @@ async function renderReaderView(highlightQuery = "") {
       projectRoot: state.activeProject.root,
       relPath: pdfFile.rel_path,
     });
-    $("pdf-viewer-container").innerHTML = `<iframe class="w-full h-full border-0" src="data:application/pdf;base64,${b64}"></iframe>`;
+    const container = $("pdf-viewer-container");
+    const iframe = document.createElement("iframe");
+    iframe.className = "w-full h-full border-0";
+    iframe.setAttribute("sandbox", "");
+    iframe.src = `data:application/pdf;base64,${b64}`;
+    container.replaceChildren(iframe);
   }
 
   // Render clickable KG concepts & citations for the active paper
@@ -390,7 +395,7 @@ function renderResearchView() {
       .map((p) => `<th class="p-gutter-md font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${escapeHtml(p.title)}</th>`)
       .join("");
     const pagesRow = state.papers
-      .map((p) => `<td class="p-gutter-md font-mono text-mono-sm">${p.page_count} pages · ${(p.sections || []).length} sections</td>`)
+      .map((p) => `<td class="p-gutter-md font-mono text-mono-sm">${Number(p.page_count) || 0} pages · ${(p.sections || []).length} sections</td>`)
       .join("");
     const sectionsRow = state.papers
       .map((p) => {
@@ -598,7 +603,12 @@ async function renderVisualizationView() {
       relPath: state.selectedVizPath,
     });
     const mime = state.selectedVizPath.toLowerCase().endsWith(".svg") ? "image/svg+xml" : "image/png";
-    $("viz-canvas").innerHTML = `<img src="data:${mime};base64,${b64}" alt="${escapeHtml(state.selectedVizPath)}" class="max-h-[460px] max-w-full rounded" />`;
+    const img = document.createElement("img");
+    img.src = `data:${mime};base64,${b64}`;
+    img.alt = state.selectedVizPath;
+    img.className = "max-h-[460px] max-w-full rounded";
+    const vizCanvas = $("viz-canvas");
+    vizCanvas.replaceChildren(img);
   }
 }
 
@@ -841,7 +851,7 @@ function renderKgFilters() {
     btn.className = active
       ? "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-label-sm border border-accent bg-accent/20 text-light-on-surface dark:text-dark-on-surface"
       : "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-label-sm border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant";
-    btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${KG_NODE_COLORS[et]}"></span>${et}`;
+    btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${escapeHtml(KG_NODE_COLORS[et] || "#64748b")}"></span>${escapeHtml(et)}`;
     btn.addEventListener("click", async () => {
       state.kgEntityFilters = active
         ? state.kgEntityFilters.filter((x) => x !== et)
@@ -1046,7 +1056,7 @@ function renderKgExplorer() {
 
       const metaRow = document.createElement("div");
       metaRow.className = "flex items-center justify-between font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant";
-      metaRow.innerHTML = `<span>${escapeHtml(f.section || "")} · p.${f.page_number ?? "?"}</span><span>${Math.round((f.confidence || 0) * 100)}% ${f.is_inferred ? "(inferred)" : "(explicit)"}</span>`;
+      metaRow.innerHTML = `<span>${escapeHtml(f.section || "")} · p.${escapeHtml(f.page_number ?? "?")}</span><span>${Math.round((Number(f.confidence) || 0) * 100)}% ${f.is_inferred ? "(inferred)" : "(explicit)"}</span>`;
 
       const jumpBtn = document.createElement("button");
       jumpBtn.type = "button";
@@ -1069,7 +1079,7 @@ function renderKgExplorer() {
     const card = document.createElement("div");
     card.className = "p-2.5 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-body-sm flex flex-col gap-1";
     card.innerHTML = `
-      <div class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${escapeHtml(p.paper_title || p.document_id)} · p.${p.page_number} (${escapeHtml(p.section)})</div>
+      <div class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${escapeHtml(p.paper_title || p.document_id)} · p.${escapeHtml(p.page_number)} (${escapeHtml(p.section)})</div>
       <div class="text-light-on-surface dark:text-dark-on-surface">${escapeHtml(p.excerpt)}</div>
     `;
     passEl.appendChild(card);

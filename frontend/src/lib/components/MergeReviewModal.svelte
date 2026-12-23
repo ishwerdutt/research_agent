@@ -10,21 +10,39 @@
 
   let { open, merges, onClose, onResolved }: Props = $props();
 
+  let busyId = $state<string | null>(null);
+  let errorMsg = $state('');
+
   async function decide(mergeId: string, decision: 'approved_merge' | 'rejected_new_entity') {
-    await kgApi.decideMerge(mergeId, decision);
-    onResolved();
+    busyId = mergeId;
+    errorMsg = '';
+    try {
+      await kgApi.decideMerge(mergeId, decision);
+      onResolved();
+    } catch (err) {
+      errorMsg = err instanceof Error ? err.message : 'Failed to submit merge decision';
+    } finally {
+      busyId = null;
+    }
   }
 </script>
 
 {#if open}
-  <div class="modal-backdrop">
-    <div class="modal">
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    onclick={(e) => e.target === e.currentTarget && onClose()}
+  >
+    <div class="modal-box wide" role="dialog" aria-modal="true" aria-label="Entity merge review">
       <header class="modal-header">
         <h3>Ambiguous Entity Merge Review ({merges.length})</h3>
-        <button onclick={onClose}>Close</button>
+        <button class="ghost" onclick={onClose}>Close</button>
       </header>
+      {#if errorMsg}
+        <p class="merge-err" role="alert">{errorMsg}</p>
+      {/if}
       {#if merges.length === 0}
-        <p>No pending entity merges.</p>
+        <p class="muted">No pending entity merges.</p>
       {:else}
         <div class="merge-list">
           {#each merges as m (m.id)}
@@ -39,10 +57,17 @@
                 <p class="ctx">Rationale: {m.llm_rationale}</p>
               {/if}
               <div class="merge-btns">
-                <button class="primary" onclick={() => decide(m.id, 'approved_merge')}>
+                <button
+                  class="primary"
+                  disabled={busyId === m.id}
+                  onclick={() => decide(m.id, 'approved_merge')}
+                >
                   Approve Merge
                 </button>
-                <button onclick={() => decide(m.id, 'rejected_new_entity')}>
+                <button
+                  disabled={busyId === m.id}
+                  onclick={() => decide(m.id, 'rejected_new_entity')}
+                >
                   Keep Separate
                 </button>
               </div>
@@ -55,21 +80,8 @@
 {/if}
 
 <style>
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.65);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 50;
-  }
-  .modal {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1rem;
-    width: min(560px, 94vw);
+  .wide {
+    width: min(580px, 95vw);
     max-height: 82vh;
     overflow-y: auto;
   }
@@ -77,10 +89,18 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.75rem;
   }
   .modal-header h3 {
     margin: 0;
+  }
+  .merge-err {
+    margin: 0;
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    background: var(--danger-soft);
+    border: 1px solid var(--danger);
+    color: var(--danger);
+    font-size: 0.8rem;
   }
   .merge-list {
     display: flex;
@@ -92,11 +112,14 @@
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 0.65rem;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
+  }
+  .merge-card p {
+    margin: 0;
   }
   .ctx {
     color: var(--muted);
-    margin: 0.35rem 0;
+    margin: 0.32rem 0 0 !important;
   }
   .merge-btns {
     display: flex;

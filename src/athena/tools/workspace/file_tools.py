@@ -7,7 +7,25 @@ from athena.sandbox.workspace import build_unified_diff, resolve_workspace_path
 from athena.tools.base import Permission, ToolDefinition
 from athena.tools.registry import ToolRegistry
 
-_SKIPPED_DIR_NAMES = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", "venv"})
+_SKIPPED_DIR_NAMES = frozenset({".git", "__pycache__", ".pytest_cache", ".venv", "venv", "environments"})
+_PROTECTED_ROOT_DIRS = frozenset({"paper", "environments"})
+_PROTECTED_FILES = frozenset({"project.toml", "pyproject.toml"})
+
+
+def _ensure_writable_workspace_path(resolved_root: Path, raw_path: str) -> Path:
+    target = resolve_workspace_path(resolved_root, raw_path)
+    rel = target.relative_to(resolved_root)
+    if rel.parts and rel.parts[0] in _PROTECTED_ROOT_DIRS:
+        raise ToolError(f"Path '{raw_path}' is read-only and cannot be modified.")
+    if rel.as_posix() in _PROTECTED_FILES:
+        raise ToolError(f"Path '{raw_path}' is protected metadata and cannot be modified.")
+    if len(rel.parts) >= 2 and rel.parts[0] == "outputs" and rel.parts[1].startswith("execution_"):
+        raise ToolError(f"Path '{raw_path}' is inside an immutable evidence bundle.")
+    if target.name.lower().endswith(
+        (".sqlite", ".sqlite3", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal")
+    ):
+        raise ToolError(f"SQLite file '{raw_path}' cannot be modified directly.")
+    return target
 
 
 class ListWorkspaceFilesInput(BaseModel):
@@ -208,7 +226,7 @@ def create_workspace_tools(workspace_root: Path) -> list[ToolDefinition]:
         return ReadWorkspaceFileOutput(path=rel, content=selected, line_count=total_lines)
 
     def create_workspace_file(args: CreateWorkspaceFileInput) -> CreateWorkspaceFileOutput:
-        target = resolve_workspace_path(resolved_root, args.path)
+        target = _ensure_writable_workspace_path(resolved_root, args.path)
         existed = target.exists()
         if existed:
             if not target.is_file():
@@ -259,7 +277,7 @@ def create_workspace_tools(workspace_root: Path) -> list[ToolDefinition]:
         )
 
     def apply_file_patch(args: ApplyFilePatchInput) -> ApplyFilePatchOutput:
-        target = resolve_workspace_path(resolved_root, args.path)
+        target = _ensure_writable_workspace_path(resolved_root, args.path)
         exists = target.exists()
         if exists and not target.is_file():
             raise ToolError(f"Path '{args.path}' exists and is not a file.")

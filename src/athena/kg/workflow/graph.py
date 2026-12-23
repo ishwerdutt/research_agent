@@ -95,15 +95,21 @@ def build_ingestion_graph(
         bundle = await deps.loader.load(
             state["file_path"], document_id=state["document_id"]
         )
+        chunks = list(bundle.chunks)
+        warnings = list(bundle.parser_warnings)
+        if deps.max_chunks is not None and len(chunks) > deps.max_chunks:
+            warnings.append(
+                f"LLM extraction capped at max_chunks={deps.max_chunks} (all {len(chunks)} chunks kept for BM25 retrieval)."
+            )
         return {
             "sha256": bundle.paper.sha256,
             "pages": bundle.paper.pages,
             "sections": bundle.paper.sections,
-            "chunks": bundle.chunks,
+            "chunks": chunks,
             "paper_metadata": bundle.metadata,
             "raw_references": bundle.references,
             "inline_contexts": bundle.citation_contexts,
-            "parser_warnings": bundle.parser_warnings,
+            "parser_warnings": warnings,
             "stage_history": [*state.get("stage_history", []), "document_loader"],
         }
 
@@ -133,8 +139,19 @@ def build_ingestion_graph(
     async def entity_extractor(state: IngestionState) -> dict[str, Any]:
         meta = state["paper_metadata"]
         title = meta.title if meta else "Untitled Paper"
+        job_id = str(state.get("job_id") or "")
+
+        async def _progress(done: int, total: int) -> None:
+            if deps.on_chunk_progress is not None and job_id:
+                await deps.on_chunk_progress(job_id, "entity_extractor", done, total)
+
+        extract_chunks = [c for c in state.get("chunks", []) if is_extractable_chunk(c)]
+        if deps.max_chunks is not None:
+            extract_chunks = extract_chunks[: deps.max_chunks]
         entities = await deps.entity_extractor.extract_from_chunks(
-            state.get("chunks", []), paper_title=title
+            extract_chunks,
+            paper_title=title,
+            on_progress=_progress if deps.on_chunk_progress is not None else None,
         )
         return {
             "extracted_entities": entities,
@@ -144,27 +161,33 @@ def build_ingestion_graph(
     async def relationship_extractor(state: IngestionState) -> dict[str, Any]:
         meta = state["paper_metadata"]
         title = meta.title if meta else "Untitled Paper"
+        job_id = str(state.get("job_id") or "")
         entities = state.get("extracted_entities", [])
+        chunks = state.get("chunks", [])
+        total = len(chunks)
+        completed = 0
         semaphore = asyncio.Semaphore(6)
 
         async def _extract_chunk_rels(chunk: Any) -> list[Any]:
-            if not is_extractable_chunk(chunk):
-                return []
-            chunk_entities = [
-                e
-                for e in entities
-                if e.source_page == chunk.page_number and e.source_section == chunk.section
-            ]
-            if len(chunk_entities) < 2:
-                return []
-            async with semaphore:
-                return await deps.relationship_extractor.extract_from_chunk(
-                    chunk, paper_title=title, entities=chunk_entities
-                )
+            nonlocal completed
+            rels: list[Any] = []
+            if is_extractable_chunk(chunk):
+                chunk_entities = [
+                    e
+                    for e in entities
+                    if e.source_page == chunk.page_number and e.source_section == chunk.section
+                ]
+                if len(chunk_entities) >= 2:
+                    async with semaphore:
+                        rels = await deps.relationship_extractor.extract_from_chunk(
+                            chunk, paper_title=title, entities=chunk_entities
+                        )
+            completed += 1
+            if deps.on_chunk_progress is not None and job_id:
+                await deps.on_chunk_progress(job_id, "relationship_extractor", completed, total)
+            return rels
 
-        batches = await asyncio.gather(
-            *(_extract_chunk_rels(chunk) for chunk in state.get("chunks", []))
-        )
+        batches = await asyncio.gather(*(_extract_chunk_rels(chunk) for chunk in chunks))
         relationships = [rel for batch in batches for rel in batch]
 
         return {

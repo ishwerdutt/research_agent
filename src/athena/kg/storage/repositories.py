@@ -103,13 +103,14 @@ class InMemoryKGStore:
         cited_papers: Sequence[PaperNode],
         chunks: Sequence[DocumentChunk],
     ) -> str:
+        orig_paper_id = paper_node.id
         # Upgrade existing stub PaperNode if DOI/title matches
         existing = await self.find_paper(
             doi=paper_node.doi,
             normalized_title=normalize_entity_name(paper_node.title),
         )
-        effective_paper_id = existing.id if existing is not None else paper_node.id
-        if effective_paper_id != paper_node.id:
+        effective_paper_id = existing.id if existing is not None else orig_paper_id
+        if effective_paper_id != orig_paper_id:
             paper_node = paper_node.model_copy(update={"id": effective_paper_id})
 
         self.nodes[paper_node.id] = paper_node
@@ -128,9 +129,18 @@ class InMemoryKGStore:
             if cited.id not in self.nodes:
                 self.nodes[cited.id] = cited
 
+        # Remove prior edges originating from this document so re-ingestion doesn't duplicate them.
+        stale_edge_ids = [
+            eid for eid, e in self.edges.items() if e.source_document_id == document_id
+        ]
+        for eid in stale_edge_ids:
+            self.edges.pop(eid, None)
+
         for edge in edges:
-            src_id = effective_paper_id if edge.source_id.startswith("paper:") else edge.source_id
-            dst_id = effective_paper_id if edge.target_id.startswith("paper:") else edge.target_id
+            src_id = effective_paper_id if edge.source_id == orig_paper_id else edge.source_id
+            dst_id = effective_paper_id if edge.target_id == orig_paper_id else edge.target_id
+            if src_id == dst_id:
+                continue
             updated_edge = edge.model_copy(update={"source_id": src_id, "target_id": dst_id})
             self.edges[updated_edge.id] = updated_edge
 
@@ -192,37 +202,76 @@ class InMemoryKGStore:
         document_ids: Sequence[str] | None = None,
         top_k: int = 5,
     ) -> list[EvidencePassage]:
-        query_tokens = {tok for tok in normalize_entity_name(query).split() if len(tok) > 1}
-        scored: list[tuple[float, EvidencePassage]] = []
+        import math
+        import re
+        from collections import Counter
+
+        def _tokenize(text: str) -> list[str]:
+            # Preserve scientific identifiers, versions, decimals, and 1-char variables (Q, K, V, k, p).
+            return [
+                tok
+                for tok in re.findall(r"[a-z0-9]+(?:[.\-+][a-z0-9]+)*", text.lower())
+                if tok
+            ]
+
+        query_tokens = _tokenize(query)
+        if not query_tokens:
+            return []
         doc_filter = set(document_ids) if document_ids else None
 
+        entries: list[tuple[str, str, Any, list[str], Counter[str]]] = []
         for doc_id, chunks in self.chunks_by_doc.items():
             if doc_filter is not None and doc_id not in doc_filter:
                 continue
             doc_title = str((self.documents.get(doc_id) or {}).get("title") or "")
             for chunk in chunks:
-                chunk_norm = normalize_entity_name(chunk.text)
-                if not query_tokens:
-                    score = 1.0
-                else:
-                    hits = sum(1 for tok in query_tokens if tok in chunk_norm)
-                    score = hits / len(query_tokens)
-                if score > 0.0:
-                    scored.append(
-                        (
-                            score,
-                            EvidencePassage(
-                                document_id=doc_id,
-                                paper_title=doc_title,
-                                page_number=chunk.page_number,
-                                section=chunk.section,
-                                excerpt=chunk.text,
-                                score=round(score, 4),
-                            ),
-                        )
+                toks = _tokenize(f"{chunk.section} {chunk.text}")
+                if not toks:
+                    continue
+                entries.append((doc_id, doc_title, chunk, toks, Counter(toks)))
+
+        if not entries:
+            return []
+
+        n_docs = len(entries)
+        avg_dl = sum(len(toks) for _, _, _, toks, _ in entries) / n_docs
+        df: dict[str, int] = {}
+        unique_q = list(dict.fromkeys(query_tokens))
+        for qt in unique_q:
+            df[qt] = sum(1 for _, _, _, _, counts in entries if qt in counts)
+
+        k1 = 1.5
+        b = 0.75
+        scored: list[tuple[float, int, str, EvidencePassage]] = []
+        for doc_id, doc_title, chunk, toks, counts in entries:
+            dl = len(toks)
+            score = 0.0
+            for qt in unique_q:
+                tf = counts.get(qt, 0)
+                if tf == 0:
+                    continue
+                n_q = df[qt]
+                idf = math.log(1.0 + (n_docs - n_q + 0.5) / (n_q + 0.5))
+                denom = tf + k1 * (1.0 - b + b * (dl / avg_dl))
+                score += idf * ((tf * (k1 + 1.0)) / denom)
+            if score > 0.0:
+                scored.append(
+                    (
+                        score,
+                        -chunk.page_number,
+                        chunk.chunk_id,
+                        EvidencePassage(
+                            document_id=doc_id,
+                            paper_title=doc_title,
+                            page_number=chunk.page_number,
+                            section=chunk.section,
+                            excerpt=chunk.text,
+                            score=round(score, 4),
+                        ),
                     )
-        scored.sort(key=lambda pair: pair[0], reverse=True)
-        return [passage for _, passage in scored[:top_k]]
+                )
+        scored.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+        return [passage for _, _, _, passage in scored[:top_k]]
 
     async def get_neighborhood(
         self,
@@ -350,7 +399,7 @@ class Neo4jKGRepository:
         MATCH (e:Entity)
         WHERE e.entity_type = $entity_type
           AND (
-            toLower(e.canonical_name) IN $names
+            coalesce(e.normalized_name, toLower(e.canonical_name)) IN $names
             OR any(a IN coalesce(e.aliases, []) WHERE toLower(a) IN $names)
           )
         RETURN e LIMIT 1
@@ -379,7 +428,7 @@ class Neo4jKGRepository:
         cypher = """
         MATCH (p:Paper)
         WHERE ($doi IS NOT NULL AND toLower(p.doi) = toLower($doi))
-           OR ($title <> '' AND toLower(p.title) = $title)
+           OR ($title <> '' AND coalesce(p.normalized_title, toLower(p.title)) = $title)
         RETURN p LIMIT 1
         """
         async with driver.session() as session:

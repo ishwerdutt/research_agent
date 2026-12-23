@@ -109,7 +109,9 @@ class ContextualExplainer:
         if self._chain is not None and synthesize and (facts or passages or description):
             facts_text = "\n".join(
                 f"- {f.get('source_name')} -[{f.get('relationship_type')}]-> {f.get('target_name')} "
-                f"(p. {f.get('page_number')}, {f.get('section')}): {f.get('supporting_evidence')}"
+                f"(doc={f.get('source_document_id')}, p. {f.get('page_number')}, {f.get('section')}, "
+                f"conf={f.get('confidence')}, {'inferred' if f.get('is_inferred') else 'explicit'}): "
+                f"{f.get('supporting_evidence')}"
                 for f in facts
             ) or "None"
             passages_text = "\n".join(

@@ -84,17 +84,26 @@ def _normalize_workspace_patch_path(
     workspace_root: str,
 ) -> str:
     """Align generated paths with structured ProjectWorkspace layout (source/ and tests/)."""
-    cleaned = raw_path.strip().lstrip("./")
-    if not cleaned or not workspace_root:
-        return raw_path
+    cleaned = raw_path.strip()
+    if not cleaned or "\x00" in cleaned:
+        raise ValueError("Patch path must be non-empty.")
+    if cleaned.startswith("/") or cleaned.startswith("\\"):
+        raise ValueError(f"Absolute patch path '{raw_path}' is not permitted.")
+    if cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    parts = Path(cleaned).parts
+    if ".." in parts or any(p.startswith(".") for p in parts if p not in (".",)):
+        raise ValueError(f"Unsafe patch path '{raw_path}' is not permitted.")
+    if not workspace_root:
+        return cleaned
 
     ws = Path(workspace_root)
     if not ((ws / "source").is_dir() and (ws / "tests").is_dir()):
-        return raw_path
+        return cleaned
 
     if is_test:
         if not cleaned.startswith("tests/"):
-            return f"tests/{Path(cleaned).name}" if "/" not in cleaned else cleaned
+            return f"tests/{cleaned}"
         return cleaned
 
     if cleaned.startswith("src/"):
@@ -431,7 +440,6 @@ def build_coding_subgraph(
             "proposed_files": state.get("proposed_files", []),
             "repair_count": state.get("repair_count", 0),
         }
-        _emit(EventType.APPROVAL_REQUIRED, state, payload)
         raw_decision = interrupt(payload)
 
         if isinstance(raw_decision, dict):
@@ -480,34 +488,6 @@ def build_coding_subgraph(
         approved_ids: set[str] = set(state.get("approved_call_ids") or [])
 
         try:
-            if write_tool is not None:
-                for idx, patch in enumerate(proposed):
-                    call_id = f"write_r{repair_idx}_{idx}"
-                    approved_ids.add(call_id)
-                    ctx = PolicyContext(
-                        workspace_root=ws_root,
-                        approved_call_ids=frozenset(approved_ids),
-                    )
-                    res = active_dispatcher.dispatch(
-                        ToolCallRequest(
-                            call_id=call_id,
-                            name=write_tool,
-                            arguments=_build_tool_args(
-                                active_registry,
-                                write_tool,
-                                {
-                                    "path": patch["path"],
-                                    "content": patch["content"],
-                                    "overwrite": True,
-                                },
-                            ),
-                        ),
-                        context=ctx,
-                        budget_tracker=tracker,
-                    )
-                    new_traces.append(res.trace.model_dump(mode="json"))
-                    new_artifacts.append({"type": "file", "path": patch["path"]})
-
             if pytest_tool is None:
                 report: dict[str, Any] = {
                     "passed": False,
@@ -518,6 +498,33 @@ def build_coding_subgraph(
                     "error": "No verification runner tool ('run_pytest') registered.",
                 }
             else:
+                if write_tool is not None:
+                    for idx, patch in enumerate(proposed):
+                        call_id = f"write_r{repair_idx}_{idx}"
+                        approved_ids.add(call_id)
+                        ctx = PolicyContext(
+                            workspace_root=ws_root,
+                            approved_call_ids=frozenset(approved_ids),
+                        )
+                        res = active_dispatcher.dispatch(
+                            ToolCallRequest(
+                                call_id=call_id,
+                                name=write_tool,
+                                arguments=_build_tool_args(
+                                    active_registry,
+                                    write_tool,
+                                    {
+                                        "path": patch["path"],
+                                        "content": patch["content"],
+                                        "overwrite": True,
+                                    },
+                                ),
+                            ),
+                            context=ctx,
+                            budget_tracker=tracker,
+                        )
+                        new_traces.append(res.trace.model_dump(mode="json"))
+                        new_artifacts.append({"type": "file", "path": patch["path"]})
                 test_paths = [
                     p["path"]
                     for p in proposed

@@ -104,11 +104,10 @@ def _create_pdf(path: Path) -> None:
 
 
 def test_engine_server_kg_rpc_and_persistence_across_restart(tmp_path: Path) -> None:
-    pdf_path = tmp_path / "rag.pdf"
-    _create_pdf(pdf_path)
-
     service = AgentService(workspace_base_dir=tmp_path / "ws")
-    service.create_project("demo", name="Demo")
+    project = service.create_project("demo", name="Demo")
+    pdf_path = project.paper_dir / "rag.pdf"
+    _create_pdf(pdf_path)
     bridge = EngineKGBridge(
         workspace_base_dir=service.workspace_manager.base_dir,
         athena_config=AthenaConfig(),

@@ -33,9 +33,14 @@ class SandboxEnvironmentResolver:
         resolved_project = project_root.resolve()
 
         if environment_name:
+            envs_root = (resolved_project / "environments").resolve()
             env_dir = resolve_workspace_path(
                 resolved_project, Path("environments") / environment_name
             )
+            if not env_dir.is_relative_to(envs_root) or env_dir == envs_root:
+                raise ToolError(
+                    f"Invalid environment name '{environment_name}': escapes environments/."
+                )
             if not (env_dir / "bin" / "python").exists():
                 raise ToolError(
                     f"Project environment '{environment_name}' not found in '{env_dir}'."

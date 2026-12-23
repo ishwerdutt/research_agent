@@ -290,9 +290,19 @@ class EngineServer:
         if method == "kg_ingest_paper":
             project_id = _require_str(params, "project_id")
             pdf_path = _require_str(params, "pdf_path")
+            project = self._service.load_project(project_id)
+            resolved_pdf = Path(pdf_path).resolve()
+            ws_root = self._service.workspace_manager.base_dir.resolve()
+            if not (
+                resolved_pdf.is_relative_to(project.root.resolve())
+                or resolved_pdf.is_relative_to(ws_root)
+            ):
+                raise PermissionError(
+                    f"PDF path '{pdf_path}' escapes project and workspace directories."
+                )
             return self._get_kg().ingest_paper(
                 project_id=project_id,
-                pdf_path=pdf_path,
+                pdf_path=str(resolved_pdf),
                 document_id=params.get("document_id"),
             ), False
 

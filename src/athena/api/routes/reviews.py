@@ -28,20 +28,33 @@ async def decide_entity_merge(
     merge = container.store.pending_merges.get(merge_id)
     if merge is None:
         raise HTTPException(status_code=404, detail="Pending merge not found")
-
-    merge["decision"] = body.decision
-    merge["decided_at"] = datetime.now(UTC).isoformat()
+    if merge.get("decision") != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail=f"Merge '{merge_id}' was already decided ({merge.get('decision')}).",
+        )
 
     job_id = merge["job_id"]
     job_merges = [
         m for m in container.store.pending_merges.values() if m["job_id"] == job_id
     ]
-    still_pending = [m for m in job_merges if m["decision"] == "pending"]
+    still_pending = [
+        m for m in job_merges if m["id"] != merge_id and m["decision"] == "pending"
+    ]
     resumed = False
     if not still_pending:
-        decisions = {m["id"]: m["decision"] for m in job_merges}
-        await container.worker.resume(job_id, decisions)
-        resumed = True
+        decisions = {
+            m["id"]: (body.decision if m["id"] == merge_id else m["decision"])
+            for m in job_merges
+        }
+        try:
+            await container.worker.resume(job_id, decisions)
+            resumed = True
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    merge["decision"] = body.decision
+    merge["decided_at"] = datetime.now(UTC).isoformat()
 
     return {
         "merge_id": merge_id,
